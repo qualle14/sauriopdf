@@ -20,7 +20,7 @@ import type {
 } from "./types.ts";
 import { PAGE_SIZES as PAGE_SIZE_MAP } from "./types.ts";
 
-// ─── Internal page model ──────────────────────────────────────────────────────
+// ─── Internal page model ─────────────────────────────────────────────────────
 
 interface PageRecord {
   dimensions: { width: number; height: number };
@@ -42,14 +42,14 @@ interface DocConfig {
   compress: boolean;
   pdf_version: string;
   pdfa: string | null;
-  // Used when page_size = "Custom"
+  // Used when page_size = "Custom".
   custom_width: number | null;
   custom_height: number | null;
 }
 
 type HFCallback = (ctx: HFContext) => void;
 
-// ─── Element coordinate shifter ───────────────────────────────────────────────
+// ─── Element coordinate shifter ──────────────────────────────────────────────
 
 /**
  * Translate all coordinate fields of a RawElement by (dx, dy).
@@ -119,7 +119,33 @@ export function shiftEl(el: RawElement, dx: number, dy: number): RawElement {
   return el;
 }
 
-// ─── PDFBase ──────────────────────────────────────────────────────────────────
+// ─── Image table ─────────────────────────────────────────────────────────────
+
+/**
+ * Move every image's base64 data into one document-level `images` table, each
+ * distinct image once, and point the elements at it by index. A logo in a
+ * header otherwise travels (and gets decoded in Rust) once per page — 50 pages
+ * of a 250KB PNG logo made a 16MB JSON. Leaves `pages` itself untouched.
+ */
+function hoistImages(pages: PageRecord[]): { images: string[]; pages: unknown[] } {
+  const images: string[] = [];
+  const index = new Map<string, number>();
+  const out = pages.map((page) => ({
+    dimensions: page.dimensions,
+    content: page.content.map((el) => {
+      if (!("Image" in el)) return el;
+      let id = index.get(el.Image.data);
+      if (id === undefined) {
+        id = images.push(el.Image.data) - 1;
+        index.set(el.Image.data, id);
+      }
+      return { Image: { ...el.Image, data: null, image: id } };
+    }),
+  }));
+  return { images, pages: out };
+}
+
+// ─── PDFBase ─────────────────────────────────────────────────────────────────
 
 export class PDFBase {
   protected _pages: PageRecord[] = [];
@@ -184,7 +210,7 @@ export class PDFBase {
     this._cursorY = this._cfg.margin.top;
   }
 
-  // ── Fluent config ─────────────────────────────────────────────────────────
+  // ── Fluent config ──────────────────────────────────────────────────────────
 
   title(t: string): this {
     this._cfg.metadata.title = t;
@@ -285,22 +311,22 @@ export class PDFBase {
     return this._cursorY;
   }
 
-  /** Usable content width between left and right margins */
+  /** Usable content width between left and right margins. */
   get contentWidth(): number {
     return this._contentWidth();
   }
 
-  /** Full page width in points */
+  /** Full page width in points. */
   get pageWidth(): number {
     return this._dim.width;
   }
 
-  /** Full page height in points */
+  /** Full page height in points. */
   get pageHeight(): number {
     return this._dim.height;
   }
 
-  // ── Header / Footer ───────────────────────────────────────────────────────
+  // ── Header / Footer ────────────────────────────────────────────────────────
 
   /**
    * Add a repeating header band to every page.
@@ -347,7 +373,7 @@ export class PDFBase {
     return this;
   }
 
-  // ── Manual mode ──────────────────────────────────────────────────────────
+  // ── Manual mode ────────────────────────────────────────────────────────────
 
   /**
    * Add elements to the current page at their explicit coordinates.
@@ -364,9 +390,9 @@ export class PDFBase {
     return this;
   }
 
-  // ── Page management ───────────────────────────────────────────────────────
+  // ── Page management ────────────────────────────────────────────────────────
 
-  /** Commit current page and start a new one */
+  /** Commit current page and start a new one. */
   newPage(): this {
     this._commitPage();
     this._cursorY = this._cfg.margin.top + this._headerH;
@@ -378,7 +404,7 @@ export class PDFBase {
     return this.newPage();
   }
 
-  // ── Output ────────────────────────────────────────────────────────────────
+  // ── Output ─────────────────────────────────────────────────────────────────
 
   /**
    * Serialize the current document into the JSON protocol the Rust/WASM core
@@ -392,7 +418,7 @@ export class PDFBase {
       this._commitPage();
     }
 
-    // Inject repeating header / footer into every page now that totalPages is known
+    // Inject repeating header / footer into every page now that totalPages is known.
     const totalPages = this._pages.length;
     if (this._headerFn || this._footerFn) {
       for (let pi = 0; pi < this._pages.length; pi++) {
@@ -416,7 +442,7 @@ export class PDFBase {
               }
             },
           });
-          // Header lives at the top of the page — no coordinate shift needed
+          // Header lives at the top of the page — no coordinate shift needed.
           page.content.unshift(...collected);
         }
 
@@ -438,16 +464,16 @@ export class PDFBase {
               }
             },
           });
-          // Footer elements: user writes (0,0) = top of footer band → shift by footerTop
+          // Footer elements: user writes (0,0) = top of footer band → shift by footerTop.
           page.content.push(...collected.map((el) => shiftEl(el, 0, footerTop)));
         }
       }
     }
 
-    return JSON.stringify({ config: this._cfg, pages: this._pages });
+    return JSON.stringify({ config: this._cfg, ...hoistImages(this._pages) });
   }
 
-  /** Generate PDF bytes */
+  /** Generate PDF bytes. */
   async generate(): Promise<Uint8Array> {
     await ensureWasmReady();
     return generatePdf(this.toDocumentJSON());
@@ -463,20 +489,20 @@ export class PDFBase {
     if (_Deno !== undefined) {
       await _Deno.writeFile(filePath, bytes);
     } else {
-      // Node.js / Bun
+      // Node.js / Bun.
       const { writeFile } = await import("node:fs/promises");
       await writeFile(filePath, bytes);
     }
     return bytes;
   }
 
-  // ── Protected helpers (accessible to subclasses) ─────────────────────────
+  // ── Protected helpers (accessible to subclasses) ───────────────────────────
 
   protected _contentWidth(): number {
     return this._dim.width - this._cfg.margin.left - this._cfg.margin.right;
   }
 
-  /** Usable vertical space between header and footer on the page */
+  /** Usable vertical space between header and footer on the page. */
   protected _pageContentHeight(): number {
     return (
       this._dim.height -
@@ -487,7 +513,7 @@ export class PDFBase {
     );
   }
 
-  /** Ensure `height` points fit on the current page; break if not */
+  /** Ensure `height` points fit on the current page; break if not. */
   protected _reserve(height: number): void {
     const bottomLimit = this._dim.height - this._cfg.margin.bottom - this._footerH;
     if (this._cursorY + height > bottomLimit) {
@@ -500,7 +526,7 @@ export class PDFBase {
     this._cursorY = this._cfg.margin.top + this._headerH;
   }
 
-  // ── Private helpers ───────────────────────────────────────────────────────
+  // ── Private helpers ────────────────────────────────────────────────────────
 
   private _setPageSize(size: string): void {
     this._cfg.page_size = size;

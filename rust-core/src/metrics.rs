@@ -8,7 +8,10 @@
 use crate::error::{PdfError, Result};
 
 /// Per-character advance widths (in points) for `text` set in `font_data` at
-/// `font_size`. One entry per Unicode scalar value in `text`, in order.
+/// `font_size`. One entry per UTF-16 code unit, so the result lines up with
+/// JavaScript string indices: a character outside the BMP (an emoji, say) is
+/// two code units in JS, so it gets its full width in the first slot and `0.0`
+/// in the second.
 ///
 /// A character the font has no glyph for (and the control characters — advance
 /// zero) falls back to half an em, so one unmapped glyph can't derail wrapping.
@@ -18,15 +21,19 @@ pub fn measure_chars(font_data: &[u8], text: &str, font_size: f32) -> Result<Vec
     let units_per_em = face.units_per_em() as f32;
     let fallback = font_size * 0.5;
 
-    Ok(text
-        .chars()
-        .map(|ch| {
+    let mut widths = Vec::with_capacity(text.len());
+    for ch in text.chars() {
+        widths.push(
             face.glyph_index(ch)
                 .and_then(|gid| face.glyph_hor_advance(gid))
                 .map(|units| units as f32 / units_per_em * font_size)
-                .unwrap_or(fallback)
-        })
-        .collect())
+                .unwrap_or(fallback),
+        );
+        if ch.len_utf16() == 2 {
+            widths.push(0.0);
+        }
+    }
+    Ok(widths)
 }
 
 #[cfg(test)]
@@ -48,6 +55,16 @@ mod tests {
         // 'i' and 'M' should not have the same advance in a proportional font.
         let widths = measure_chars(LIBERATION_SANS, "iM", 12.0).unwrap();
         assert!(widths[1] > widths[0]);
+    }
+
+    #[test]
+    fn one_width_per_utf16_unit() {
+        // The emoji is two UTF-16 code units: full width, then a zero pad.
+        let widths = measure_chars(LIBERATION_SANS, "\u{1F600}a", 12.0).unwrap();
+        assert_eq!(widths.len(), 3);
+        assert!(widths[0] > 0.0);
+        assert_eq!(widths[1], 0.0);
+        assert!(widths[2] > 0.0);
     }
 
     #[test]

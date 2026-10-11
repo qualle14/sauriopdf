@@ -84,9 +84,9 @@ export {
   PathElement,
   rect,
   RectElement,
-  // Factory functions — the everyday API
+  // Factory functions — the everyday API.
   text,
-  // Classes — for advanced use or subclassing
+  // Classes — for advanced use or subclassing.
   TextElement,
   txt,
 } from "./src/elements.ts";
@@ -113,4 +113,4 @@ export type { BuiltinFont } from "./src/fonts.ts";
 
 // ─── Version ─────────────────────────────────────────────────────────────────
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";

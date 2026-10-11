@@ -2,6 +2,8 @@
 //! `krilla::surface::Surface` lives here — `document.rs` only holds the model.
 
 use super::geometry::{build_circle_path, build_rect_path};
+use super::image::{orientation_transform, LoadedImage};
+use super::shape::shape;
 use super::PdfDocument;
 use crate::content::{ContentElement, ImageElement, LineCap, LineJoin, ShapeElement, TextElement};
 use crate::error::{PdfError, Result};
@@ -15,7 +17,25 @@ use std::collections::HashMap;
 /// lines makes hundreds of `render_text()` calls in the same font; without
 /// this cache each one re-parsed it from scratch — measured 6x slower render
 /// time for the same text split into many small elements vs one large one.
-type FontCache = HashMap<(String, bool, bool), Font>;
+///
+/// The cache also keeps the font's parsed rustybuzz `Face` for shaping (see
+/// `document::shape`), which borrows the font bytes owned by `self.font_manager`
+/// — hence the `'a` lifetime.
+type FontCache<'a> = HashMap<(String, bool, bool), CachedFont<'a>>;
+
+struct CachedFont<'a> {
+    font: Font,
+    face: rustybuzz::Face<'a>,
+}
+
+/// Everything parsed once per `render()` call and reused by every element:
+/// fonts (see `FontCache`) and images from the shared table, keyed by index —
+/// a logo on every page is base64-decoded and handed to Krilla once.
+#[derive(Default)]
+struct RenderCache<'a> {
+    fonts: FontCache<'a>,
+    images: HashMap<usize, LoadedImage>,
+}
 
 impl PdfDocument {
     pub fn render(&self) -> Result<Vec<u8>> {
@@ -64,7 +84,7 @@ impl PdfDocument {
             .producer(self.config.metadata.producer.clone());
         document.set_metadata(meta);
 
-        let mut font_cache: FontCache = HashMap::new();
+        let mut cache = RenderCache::default();
 
         for page in &self.pages {
             let settings = PageSettings::from_wh(
@@ -80,7 +100,7 @@ impl PdfDocument {
                 let mut surface = pdf_page.surface();
                 for element in &page.content {
                     if !matches!(element, ContentElement::Link(_)) {
-                        self.render_element(&mut surface, element, &mut font_cache)?;
+                        self.render_element(&mut surface, element, &mut cache)?;
                     }
                 }
                 surface.finish();
@@ -107,64 +127,61 @@ impl PdfDocument {
             pdf_page.finish();
         }
 
-        document
-            .finish()
-            .map_err(|e| PdfError::RenderError(format!("Krilla render failed: {:?}", e)))
+        document.finish().map_err(describe_krilla_error)
     }
 
-    // ── Element dispatcher ────────────────────────────────────────────────────
+    // ── Element dispatcher ───────────────────────────────────────────────────
 
-    fn render_element(
-        &self,
+    fn render_element<'a>(
+        &'a self,
         surface: &mut krilla::surface::Surface,
         element: &ContentElement,
-        font_cache: &mut FontCache,
+        cache: &mut RenderCache<'a>,
     ) -> Result<()> {
         match element {
-            ContentElement::Text(t) => self.render_text(surface, t, font_cache),
-            ContentElement::Image(img) => self.render_image(surface, img),
+            ContentElement::Text(t) => self.render_text(surface, t, &mut cache.fonts),
+            ContentElement::Image(img) => self.render_image(surface, img, &mut cache.images),
             ContentElement::Shape(s) => self.render_shape(surface, s),
             // Links are handled as page annotations in the second pass.
             ContentElement::Link(_) => Ok(()),
         }
     }
 
-    // ── Text ──────────────────────────────────────────────────────────────────
+    // ── Text ─────────────────────────────────────────────────────────────────
 
-    /// Build (or reuse) the parsed `Font` for `family`/`bold`/`italic`, caching
-    /// it in `font_cache` — see the `FontCache` doc comment for why this matters.
-    fn get_font(
-        &self,
-        font_cache: &mut FontCache,
+    /// Build (or reuse) the parsed `Font` and `Face` for `family`/`bold`/`italic`,
+    /// caching them in `font_cache` — see the `FontCache` doc comment for why.
+    fn get_font<'a, 'c>(
+        &'a self,
+        font_cache: &'c mut FontCache<'a>,
         family: &str,
         bold: bool,
         italic: bool,
-    ) -> Result<Font> {
+    ) -> Result<&'c CachedFont<'a>> {
         let key = (family.to_string(), bold, italic);
-        if let Some(font) = font_cache.get(&key) {
-            return Ok(font.clone());
+        if !font_cache.contains_key(&key) {
+            let font_data = self.font_manager.get_font(family, bold, italic)?;
+            let font = Font::new(font_data.to_vec().into(), 0)
+                .ok_or_else(|| PdfError::FontError("Invalid font data".to_string()))?;
+            let face = rustybuzz::Face::from_slice(font_data, 0)
+                .ok_or_else(|| PdfError::FontError("Invalid font data".to_string()))?;
+            font_cache.insert(key.clone(), CachedFont { font, face });
         }
-
-        let font_data = self.font_manager.get_font(family, bold, italic)?;
-        let font = Font::new(font_data.to_vec().into(), 0)
-            .ok_or_else(|| PdfError::FontError("Invalid font data".to_string()))?;
-        font_cache.insert(key, font.clone());
-        Ok(font)
+        Ok(&font_cache[&key])
     }
 
-    fn render_text(
-        &self,
+    fn render_text<'a>(
+        &'a self,
         surface: &mut krilla::surface::Surface,
         text: &TextElement,
-        font_cache: &mut FontCache,
+        font_cache: &mut FontCache<'a>,
     ) -> Result<()> {
         use krilla::color::rgb;
         use krilla::geom::Point;
         use krilla::num::NormalizedF32;
         use krilla::paint::Fill;
-        use krilla::text::TextDirection;
 
-        let font = self.get_font(font_cache, &text.font_family, text.bold, text.italic)?;
+        let cached = self.get_font(font_cache, &text.font_family, text.bold, text.italic)?;
 
         // Text is fill-only. Krilla keeps fill/stroke state between draw calls,
         // so we must explicitly clear stroke to avoid leaking from a prior shape.
@@ -175,67 +192,66 @@ impl PdfDocument {
             rule: Default::default(),
         }));
 
-        surface.draw_text(
+        // Same result as `surface.draw_text(.., TextDirection::Auto)`, without
+        // re-parsing the face on every call.
+        let glyphs = shape(&cached.face, cached.font.units_per_em(), &text.content);
+        surface.draw_glyphs(
             Point::from_xy(text.position.x, text.position.y),
-            font,
-            text.font_size,
+            &glyphs,
+            cached.font.clone(),
             &text.content,
+            text.font_size,
             false,
-            TextDirection::Auto,
         );
 
         Ok(())
     }
 
-    // ── Image ─────────────────────────────────────────────────────────────────
+    // ── Image ────────────────────────────────────────────────────────────────
 
     fn render_image(
         &self,
         surface: &mut krilla::surface::Surface,
         img: &ImageElement,
+        image_cache: &mut HashMap<usize, LoadedImage>,
     ) -> Result<()> {
-        use base64::{engine::general_purpose, Engine as _};
         use krilla::geom::{Size, Transform};
-        use krilla::Data;
 
-        let data = general_purpose::STANDARD
-            .decode(&img.data)
-            .map_err(|e| PdfError::ImageError(format!("Base64 decode error: {e}")))?;
-
-        let krilla_image = if data.starts_with(b"\x89PNG") {
-            krilla::image::Image::from_png(Data::from(data), false)
-                .map_err(|e| PdfError::ImageError(format!("PNG error: {e}")))?
-        } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
-            krilla::image::Image::from_jpeg(Data::from(data), false)
-                .map_err(|e| PdfError::ImageError(format!("JPEG error: {e}")))?
-        } else {
-            // Unknown format — try decoding with the `image` crate and re-encode as PNG.
-            let decoded = image::load_from_memory(&data)
-                .map_err(|e| PdfError::ImageError(format!("Unsupported image format: {e}")))?;
-            let mut png = Vec::new();
-            decoded
-                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-                .map_err(|e| PdfError::ImageError(format!("PNG re-encode failed: {e}")))?;
-            krilla::image::Image::from_png(Data::from(png), false)
-                .map_err(|e| PdfError::ImageError(format!("PNG error: {e}")))?
+        let loaded = match (img.image, &img.data) {
+            (Some(index), _) => match image_cache.get(&index) {
+                Some(loaded) => loaded.clone(),
+                None => {
+                    let encoded = self.images.get(index).ok_or_else(|| {
+                        PdfError::ImageError(format!("Image index {index} is out of range"))
+                    })?;
+                    let loaded = LoadedImage::load(decode_base64(encoded)?)?;
+                    image_cache.insert(index, loaded.clone());
+                    loaded
+                }
+            },
+            (None, Some(encoded)) => LoadedImage::load(decode_base64(encoded)?)?,
+            (None, None) => {
+                return Err(PdfError::ImageError("Image element has no data".to_string()));
+            }
         };
 
-        let width = img.width.unwrap_or(100.0);
-        let height = img.height.unwrap_or(100.0);
-
-        let size = Size::from_wh(width, height)
+        let (width, height) = loaded.resolve_size(img.width, img.height);
+        let ((draw_w, draw_h), orient) = orientation_transform(loaded.orientation, width, height);
+        let size = Size::from_wh(draw_w, draw_h)
             .ok_or_else(|| PdfError::ImageError("Invalid image dimensions".to_string()))?;
 
         surface.push_transform(&Transform::from_translate(img.position.x, img.position.y));
-        surface.draw_image(krilla_image, size);
+        surface.push_transform(&orient);
+        surface.draw_image(loaded.image, size);
+        surface.pop();
         surface.pop();
 
         Ok(())
     }
 
-    // ── Shapes ────────────────────────────────────────────────────────────────
+    // ── Shapes ───────────────────────────────────────────────────────────────
 
-    /// IMPORTANT: Krilla's Surface keeps fill and stroke state across draw calls.
+    /// Krilla's Surface keeps fill and stroke state across draw calls.
     /// We must set *both* explicitly before every draw_path() to avoid state leaks.
     fn render_shape(
         &self,
@@ -352,7 +368,45 @@ impl PdfDocument {
     }
 }
 
-// ─── Creation-date helper ───────────────────────────────────────────────────────
+// ─── Errors ──────────────────────────────────────────────────────────────────
+
+fn decode_base64(encoded: &str) -> Result<Vec<u8>> {
+    use base64::{engine::general_purpose, Engine as _};
+    general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|e| PdfError::ImageError(format!("Base64 decode error: {e}")))
+}
+
+/// Turn the errors Krilla reports from `Document::finish()` into messages a
+/// caller can act on. Images are decoded lazily, so a corrupt image surfaces
+/// here rather than when it was drawn.
+fn describe_krilla_error(error: krilla::error::KrillaError) -> PdfError {
+    use krilla::configure::ValidationError;
+    use krilla::error::KrillaError;
+
+    match error {
+        KrillaError::Image(_, _, message) => {
+            PdfError::ImageError(format!("Invalid image data: {message}"))
+        }
+        KrillaError::Validation(errors) => {
+            let transparency = errors
+                .iter()
+                .any(|(e, _)| matches!(e, ValidationError::Transparency(_)));
+            if transparency {
+                PdfError::RenderError(
+                    "PDF/A-1 doesn't allow transparency (e.g. a PNG with an alpha channel \
+                     or a color with opacity below 1); use PDF/A-2b or later"
+                        .to_string(),
+                )
+            } else {
+                PdfError::RenderError(format!("PDF/A validation failed: {errors:?}"))
+            }
+        }
+        other => PdfError::RenderError(format!("Krilla render failed: {other:?}")),
+    }
+}
+
+// ─── Creation-date helper ────────────────────────────────────────────────────
 
 /// The document creation date. Krilla's PDF/A validators reject documents without
 /// one. WASM has no system clock, so we read the host JS `Date`; native builds

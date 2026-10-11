@@ -12,7 +12,7 @@ import {
 } from "./src/layout.ts";
 import { parseColor } from "./src/colors.ts";
 import { buildTableElements } from "./src/table.ts";
-import { imageSize, link, rect, text } from "./src/elements.ts";
+import { image, imageSize, link, rect, text } from "./src/elements.ts";
 import { PDF } from "./src/pdf.ts";
 import { init } from "./src/wasm.ts";
 import type { RawElement } from "./src/types.ts";
@@ -22,12 +22,26 @@ import type { RawElement } from "./src/types.ts";
 // module initialized first.
 await init();
 
-// Helper: peek at the current-page element buffer without generating bytes
+// Helper: peek at the current-page element buffer without generating bytes.
 function peek(pdf: PDF): RawElement[] {
   return (pdf as unknown as { _current: RawElement[] })._current;
 }
 
-// ─── Color parsing ────────────────────────────────────────────────────────────
+// The classic 1×1 transparent GIF and PNG.
+const GIF_1X1 = new Uint8Array([
+  0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff,
+  0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00,
+  0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b,
+]);
+const PNG_1X1 = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+  0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+  0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00,
+  0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+]);
+
+// ─── Color parsing ───────────────────────────────────────────────────────────
 
 Deno.test("parseColor: 6-digit hex", () => {
   const c = parseColor("#ff0000");
@@ -65,7 +79,7 @@ Deno.test("parseColor: named color case-insensitive", () => {
   assertEquals(parseColor("CORAL"), parseColor("coral"));
 });
 
-// ─── Text wrapping ────────────────────────────────────────────────────────────
+// ─── Text wrapping ───────────────────────────────────────────────────────────
 
 Deno.test("wrapLines: short text fits on one line", () => {
   const lines = wrapLines("Hello", 200, 12);
@@ -100,12 +114,12 @@ Deno.test("wrapLines: blank line preserved", () => {
 Deno.test("wrapLines: bold uses wider estimate", () => {
   const normal = wrapLines("hello world test long string here now", 80, 12, false);
   const bold = wrapLines("hello world test long string here now", 80, 12, true);
-  // Bold chars are wider so should wrap sooner (more lines)
+  // Bold chars are wider, so they should wrap sooner (more lines).
   assert(bold.length >= normal.length);
 });
 
 Deno.test("wrapLines: long word broken at char boundary", () => {
-  // 30pt wide at 12pt → charsPerLine = floor(30 / 6.24) = 4
+  // 30pt wide at 12pt → charsPerLine = floor(30 / 6.24) = 4.
   const lines = wrapLines("averylongwordindeed", 30, 12);
   assert(lines.length > 1, "long word should produce multiple lines");
   for (const line of lines) {
@@ -116,7 +130,7 @@ Deno.test("wrapLines: long word broken at char boundary", () => {
   }
 });
 
-// ─── Line width estimation ────────────────────────────────────────────────────
+// ─── Line width estimation ───────────────────────────────────────────────────
 
 Deno.test("estimateLineWidth: proportional to length", () => {
   const w1 = estimateLineWidth("hi", 12);
@@ -181,7 +195,31 @@ Deno.test("estimateLineWidth: cache stays correct after being forced to evict (L
   assertEquals(reMeasured, first);
 });
 
-// ─── Alignment offset ─────────────────────────────────────────────────────────
+Deno.test("estimateLineWidth: emoji (surrogate pairs) measure without shifting later widths", () => {
+  // An emoji is two UTF-16 code units; its width must not leak into the next
+  // character's slot, and nothing may come out NaN.
+  const emoji = estimateLineWidth("😀", 12);
+  const a = estimateLineWidth("a", 12);
+  const both = estimateLineWidth("😀a", 12);
+  assert(Number.isFinite(both) && emoji > 0, `got ${both}`);
+  assertAlmostEquals(both, emoji + a, 0.001);
+
+  // 😀 and 🙂 share the same leading surrogate; each must keep its own entry.
+  const pair = estimateLineWidth("😀🙂", 12);
+  assertAlmostEquals(pair, emoji + estimateLineWidth("🙂", 12), 0.001);
+});
+
+Deno.test("wrapLines: emoji in a paragraph doesn't break wrapping", () => {
+  // Fits easily on one A4 content line; used to wrap because of shifted widths.
+  assertEquals(wrapLines("😀 hola mundo", 451, 11), ["😀 hola mundo"]);
+});
+
+Deno.test("wrapLines: a long word is never split inside a surrogate pair", () => {
+  const lines = wrapLines("😀😀😀😀", 1, 12);
+  assertEquals(lines, ["😀", "😀", "😀", "😀"]);
+});
+
+// ─── Alignment offset ────────────────────────────────────────────────────────
 
 Deno.test("alignmentOffset: Left returns 0", () => {
   assertEquals(alignmentOffset(100, 400, "Left"), 0);
@@ -198,12 +236,12 @@ Deno.test("alignmentOffset: Right aligns to right edge", () => {
 });
 
 Deno.test("alignmentOffset: never returns negative", () => {
-  // line wider than container
+  // Line wider than container.
   const offset = alignmentOffset(500, 100, "Center");
   assertEquals(offset, 0);
 });
 
-// ─── Height estimation ────────────────────────────────────────────────────────
+// ─── Height estimation ───────────────────────────────────────────────────────
 
 Deno.test("estimateTextHeight: single short line", () => {
   const h = estimateTextHeight("Hi", 400, 12);
@@ -216,7 +254,7 @@ Deno.test("estimateTextHeight: grows with content", () => {
   assert(long > short);
 });
 
-// ─── Element builders ─────────────────────────────────────────────────────────
+// ─── Element builders ────────────────────────────────────────────────────────
 
 Deno.test("text().build() produces correct RawElement", () => {
   const el = text("Hello", 10, 20, 14).bold().build();
@@ -231,7 +269,7 @@ Deno.test("text().buildAll() with maxWidth returns multiple lines", () => {
   const el = text("one two three four five six", 0, 0, 12).maxWidth(80);
   const els = el.buildAll();
   assert(els.length > 1, "should produce more than one element");
-  // Each element should have y offset
+  // Each element should have y offset.
   const ys = els.map((
     e,
   ) => ((e as { Text: { position: { y: number } } }).Text.position.y));
@@ -258,7 +296,7 @@ Deno.test("link().build() produces Link element", () => {
   assertEquals((l.rect as { width: number }).width, 100);
 });
 
-// ─── Table builder ────────────────────────────────────────────────────────────
+// ─── Table builder ───────────────────────────────────────────────────────────
 
 Deno.test("buildTableElements: returns elements and positive height", () => {
   const { elements, height } = buildTableElements(
@@ -325,7 +363,7 @@ Deno.test("buildTableElements: font option is no longer hardcoded", () => {
   for (const t of texts) assertEquals(t.Text.font_family, "Liberation Mono");
 });
 
-// ─── PDF.list() ───────────────────────────────────────────────────────────────
+// ─── PDF.list() ──────────────────────────────────────────────────────────────
 
 Deno.test("PDF.list(): emits prefix + text element per item", () => {
   const pdf = new PDF();
@@ -349,7 +387,7 @@ Deno.test("PDF.list(): returns this for chaining", () => {
   assert(pdf.list(["a"]) === pdf);
 });
 
-// ─── PDF.code() ───────────────────────────────────────────────────────────────
+// ─── PDF.code() ──────────────────────────────────────────────────────────────
 
 Deno.test("PDF.code(): emits background rect then one text per non-empty line", () => {
   const pdf = new PDF();
@@ -373,7 +411,7 @@ Deno.test("PDF.code(): returns this for chaining", () => {
   assert(pdf.code("x") === pdf);
 });
 
-// ─── PDF.columns() ────────────────────────────────────────────────────────────
+// ─── PDF.columns() ───────────────────────────────────────────────────────────
 
 Deno.test("PDF.columns(): merges elements from all columns", () => {
   const pdf = new PDF();
@@ -404,7 +442,7 @@ Deno.test("PDF.columns(): returns this for chaining", () => {
   assert(pdf.columns(2, () => {}) === pdf);
 });
 
-// ─── PDF state getters ────────────────────────────────────────────────────────
+// ─── PDF state getters ───────────────────────────────────────────────────────
 
 Deno.test("pdf.cursor returns current Y position", () => {
   const pdf = new PDF({ margin: 50 });
@@ -415,7 +453,7 @@ Deno.test("pdf.cursor returns current Y position", () => {
 
 Deno.test("pdf.contentWidth equals page width minus margins", () => {
   const pdf = new PDF({ margin: 72 });
-  // A4 = 595pt wide, 2×72 = 144 margin → 451
+  // A4 = 595pt wide, 2×72 = 144 margin → 451.
   assertEquals(pdf.contentWidth, 595 - 72 * 2);
 });
 
@@ -430,7 +468,7 @@ Deno.test("pdf.pageBreak() works as alias for newPage()", () => {
   pdf.p("Page 1");
   pdf.pageBreak();
   pdf.p("Page 2");
-  // We can't easily count pages without generating, but cursor reset is observable
+  // We can't easily count pages without generating, but cursor reset is observable.
   assert(pdf.cursor <= 842, "cursor should be reset after page break");
 });
 
@@ -446,20 +484,20 @@ Deno.test("pdf.gap() changes spacing between elements", () => {
   assert(y1 > y2, "larger gap should push cursor lower");
 });
 
-// ─── imageSize() ──────────────────────────────────────────────────────────────
+// ─── imageSize() ─────────────────────────────────────────────────────────────
 
 Deno.test("imageSize: returns null for unknown format", () => {
   assertEquals(imageSize(new Uint8Array([0, 1, 2, 3, 4, 5])), null);
 });
 
 Deno.test("imageSize: reads PNG dimensions from IHDR", () => {
-  // Minimal 1×1 PNG header (first 24 bytes matter)
+  // Minimal 1×1 PNG header (first 24 bytes matter).
   const png = new Uint8Array(24);
-  // PNG signature
+  // PNG signature.
   png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  // IHDR chunk: 4B length + 4B "IHDR"
+  // IHDR chunk: 4B length + 4B "IHDR".
   png.set([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 8);
-  // width = 100 (big-endian), height = 200
+  // Width = 100 (big-endian), height = 200.
   png.set([0, 0, 0, 100, 0, 0, 0, 200], 16);
   const dims = imageSize(png);
   assertEquals(dims?.width, 100);
@@ -469,24 +507,82 @@ Deno.test("imageSize: reads PNG dimensions from IHDR", () => {
 Deno.test("imageSize: reads WebP VP8X dimensions", () => {
   // Minimal VP8X WebP (30 bytes)
   const webp = new Uint8Array(30);
-  // RIFF header
+  // RIFF header.
   webp.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
   webp.set([0x16, 0, 0, 0], 4); // file size (fake)
   webp.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
-  // VP8X chunk
+  // VP8X chunk.
   webp.set([0x56, 0x50, 0x38, 0x58], 12); // "VP8X"
   webp.set([0x0a, 0, 0, 0], 16); // chunk size = 10
   webp.set([0, 0, 0, 0], 20); // flags
-  // canvas width-1 = 99 → width = 100 (LE 24-bit)
+  // Canvas width-1 = 99 → width = 100 (LE 24-bit).
   webp.set([99, 0, 0], 24);
-  // canvas height-1 = 149 → height = 150 (LE 24-bit)
+  // Canvas height-1 = 149 → height = 150 (LE 24-bit).
   webp.set([149, 0, 0], 27);
   const dims = imageSize(webp);
   assertEquals(dims?.width, 100);
   assertEquals(dims?.height, 150);
 });
 
-// ─── Table columnAligns ───────────────────────────────────────────────────────
+Deno.test("imageSize: reads GIF dimensions", () => {
+  assertEquals(imageSize(GIF_1X1), { width: 1, height: 1 });
+});
+
+Deno.test("imageSize: JPEG with EXIF orientation 6 reports the upright size", () => {
+  // Stored 400×300, tagged "rotate 90° clockwise": shown as 300×400.
+  assertEquals(imageSize(jpegHeader(400, 300, 6)), { width: 300, height: 400 });
+  assertEquals(imageSize(jpegHeader(400, 300, 1)), { width: 400, height: 300 });
+  assertEquals(imageSize(jpegHeader(400, 300)), { width: 400, height: 300 });
+});
+
+// ─── Images in the document JSON ─────────────────────────────────────────────
+
+Deno.test("toDocumentJSON: a repeated image is sent once and referenced by index", () => {
+  const logo = PNG_1X1;
+  const pdf = new PDF();
+  pdf.header(40, (ctx) => ctx.add(image(logo, { width: 20, height: 20 })));
+  pdf.add(image(GIF_1X1, { width: 10 })).newPage().p("page 2");
+
+  type ImageRef = { image: number; data: unknown };
+  const doc: { images: string[]; pages: { content: { Image?: ImageRef }[] }[] } = JSON.parse(
+    pdf.toDocumentJSON(),
+  );
+  assertEquals(doc.images.length, 2, "one entry per distinct image");
+  const refs = doc.pages.flatMap((p) => p.content.flatMap((el) => el.Image ? [el.Image] : []));
+  assertEquals(refs.length, 3); // 2 header logos + 1 GIF
+  assert(refs.every((r) => r.data === null), "no inline data left");
+  assertEquals(new Set(refs.map((r) => r.image)).size, 2);
+});
+
+Deno.test("generate: GIF, and images with only one or no size, render", async () => {
+  const pdf = new PDF()
+    .add(image(GIF_1X1, { x: 10, y: 10, width: 50 }))
+    .add(image(PNG_1X1, { x: 10, y: 100 }))
+    .add(image(PNG_1X1, { x: 10, y: 200, height: 30 }));
+  const bytes = await pdf.generate();
+  assert(bytes.length > 0);
+});
+
+Deno.test("generate: PDF/A-1b with a transparent image explains the problem", async () => {
+  const pdf = new PDF({ pdfa: "1b" }).add(image(PNG_1X1, { width: 10, height: 10 }));
+  const err = await pdf.generate().then(() => null, (e) => String(e));
+  assert(err?.includes("PDF/A-1 doesn't allow transparency"), `got: ${err}`);
+});
+
+/** A JPEG prefix: SOI, optional APP1 Exif with an orientation tag, then SOF0. */
+function jpegHeader(width: number, height: number, orientation?: number): Uint8Array {
+  const out = [0xff, 0xd8];
+  if (orientation !== undefined) {
+    const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0];
+    const len = tiff.length + 8;
+    out.push(0xff, 0xe1, len >> 8, len & 0xff, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff);
+  }
+  out.push(0xff, 0xc0, 0, 17, 8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3);
+  out.push(...new Array(12).fill(0));
+  return new Uint8Array(out);
+}
+
+// ─── Table columnAligns ──────────────────────────────────────────────────────
 
 Deno.test("buildTableElements: columnAligns shifts text for right-aligned column", () => {
   const leftResult = buildTableElements(
@@ -508,7 +604,7 @@ Deno.test("buildTableElements: columnAligns shifts text for right-aligned column
   assert(rightX > leftX, "right-aligned text should have larger x than left-aligned");
 });
 
-// ─── PDF.callout() ────────────────────────────────────────────────────────────
+// ─── PDF.callout() ───────────────────────────────────────────────────────────
 
 Deno.test("PDF.callout(): emits background rect + accent rect + text elements", () => {
   const pdf = new PDF();
@@ -537,7 +633,7 @@ Deno.test("PDF.callout(): returns this for chaining", () => {
   assert(pdf.callout("msg") === pdf);
 });
 
-// ─── Theme ──────────────────────────────────────────────────────────────────
+// ─── Theme ───────────────────────────────────────────────────────────────────
 
 Deno.test("theme: h1/p use theme colors when no explicit color is given", () => {
   const pdf = new PDF({ theme: { heading: "#1a1a2e", text: "#333333" } });

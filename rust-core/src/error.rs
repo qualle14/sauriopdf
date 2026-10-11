@@ -1,10 +1,12 @@
+//! Error type shared by the crate, with conversion into `JsValue` for WASM.
+
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
-/// Result type for PDF operations
+/// Result type for PDF operations.
 pub type Result<T> = std::result::Result<T, PdfError>;
 
-/// Errors that can occur during PDF generation
+/// Errors that can occur during PDF generation.
 #[derive(Error, Debug)]
 pub enum PdfError {
     #[error("Invalid document configuration: {0}")]
@@ -32,7 +34,7 @@ pub enum PdfError {
     WasmError(String),
 }
 
-// Convert PdfError to JsValue for WASM boundary
+// Convert PdfError to JsValue for WASM boundary.
 impl From<PdfError> for JsValue {
     fn from(error: PdfError) -> Self {
         JsValue::from_str(&error.to_string())
@@ -54,11 +56,5 @@ impl From<std::io::Error> for PdfError {
 impl From<std::string::FromUtf8Error> for PdfError {
     fn from(error: std::string::FromUtf8Error) -> Self {
         PdfError::Utf8Error(error.to_string())
-    }
-}
-
-impl From<image::ImageError> for PdfError {
-    fn from(error: image::ImageError) -> Self {
-        PdfError::ImageError(error.to_string())
     }
 }

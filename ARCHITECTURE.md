@@ -80,8 +80,8 @@ Every element type the TypeScript side can produce:
                           "fill_color": null, "stroke_color": {...},
                           "stroke_width": 1, "closed": true } } }
 
-{ "Image": { "data": [137,80,78,71,...], "position":{"x":72,"y":300},
-             "width": 200, "height": 150, "format": "Png" } }
+{ "Image": { "image": 0, "data": null, "position":{"x":72,"y":300},
+             "width": 200, "height": null, "format": "Png" } }
 
 { "Link":  { "url": "https://example.com",
              "rect": {"x":72,"y":450,"width":120,"height":18}, "text": null } }
@@ -101,6 +101,7 @@ The full document envelope:
     "pdf_version": "1.7",
     "pdfa": null
   },
+  "images": [ "iVBORw0KGgo...", ...base64, each distinct image once ],
   "pages": [
     {
       "dimensions": { "width": 595, "height": 842 },
@@ -109,6 +110,14 @@ The full document envelope:
   ]
 }
 ```
+
+**Images** live in the top-level `images` table, each distinct image once (base64), and
+elements point at it by index. `toDocumentJSON()` builds the table, so a logo in a header
+crosses into WASM and gets decoded once, not once per page. Rust still accepts inline
+`"data": "<base64>"` for hand-built raw elements. A missing `width` or `height` is filled
+in from the image's aspect ratio; with both missing the image is drawn at its pixel size
+(1px = 1pt). Supported formats are PNG, JPEG, GIF and WebP, all decoded by Krilla
+itself; JPEG EXIF orientation is applied, so portrait phone photos come out upright.
 
 ---
 
@@ -143,14 +152,22 @@ font's `hmtx`/`hhea` tables via `ttf-parser`, exposed to TypeScript as one WASM 
 per paragraph. `wrapLines()` slices that array to measure words as it goes, so a
 paragraph only crosses the WASM boundary twice (once for its text, once for a space)
 regardless of word count. A character the font can't map falls back to half an em.
+Widths are returned one per UTF-16 code unit, matching JS string indices: a character
+outside the BMP (an emoji) gets its width in its first code unit and 0 in the second.
 
-**Cost**: crossing into WASM isn't free, and a real report reuses the same few hundred
-characters across dozens of paragraphs. `charWidths()` (`src/layout.ts`) caches every
-measured width per `(fontFamily, bold, fontSize)`, for the life of the process — the
-first paragraph in a given font/size pays for the WASM call, everything after it in
-that font/size is a JS `Map` lookup. Measured impact on an 8-page, text-heavy report:
-~120ms → ~15ms for layout on a cold cache, and near-zero on subsequent documents in a
-long-running process (server, batch job) once the alphabet is warm.
+**Cost**: the JS↔WASM crossing itself is cheap (~2µs per call), but a real report
+reuses the same few hundred characters across dozens of paragraphs. `charWidths()`
+(`src/layout.ts`) caches every measured width per `(fontFamily, bold, fontSize)`,
+keyed by code point, for the life of the process — the first paragraph in a given
+font/size pays for the WASM call, everything after it is a plain `Map.get()`.
+
+## Text rendering — why we shape text ourselves
+
+Krilla's `draw_text()` re-parses the font face (`rustybuzz::Face::from_slice`) on every
+call, which costs about as much as shaping the line itself. `rust-core/src/document/shape.rs`
+keeps one parsed face per font for the whole render and calls `draw_glyphs()` instead,
+mirroring Krilla 0.8's own shaping so the PDF output is byte-identical. Measured on a
+52-page report: render ~150ms → ~71ms.
 
 ---
 
@@ -323,8 +340,9 @@ wasm-pack's opinionated bundling.
 
 - **Right-to-left text** — Krilla supports `TextDirection::Auto` which handles RTL
   scripts at the glyph level, but the line-breaking logic in TypeScript is LTR-only.
-- **Images as base64** — image bytes travel inside the JSON document as a base64
-  string (not a raw integer array — that overhead is already gone), but base64 itself
-  still adds ~33% size and an extra encode/decode pass. A future improvement would be
-  to pass image bytes as a separate binary buffer outside of JSON.
+- **Images outside the JSON** — image bytes still travel as base64 (~33% larger, plus an
+  encode/decode pass), though each distinct image only once and with the runtime's
+  native encoder (~4ms for 8MB). Passing them as a separate binary buffer would also
+  mean changing the worker-pool message format; not worth it at current costs.
+- **EXIF orientation outside JPEG** — PNG `eXIf` and WebP EXIF chunks are ignored.
 - **Table cell spanning** — colspan/rowspan not implemented. Tables are strictly a grid.

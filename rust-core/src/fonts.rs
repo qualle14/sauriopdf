@@ -1,15 +1,18 @@
+//! Font data — the embedded Liberation families and the `FontManager` that
+//! resolves a family/style to raw font bytes for rendering.
+
 use crate::error::{PdfError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-// Note: font subsetting is handled automatically by Krilla during document.finish().
+// Font subsetting is handled automatically by Krilla during document.finish().
 // Krilla uses the `subsetter` crate internally — it tracks every glyph drawn via
 // draw_text() and subsets each font variant when serializing the PDF.
 // No manual subsetting needed on our side.
 
-// ─── Font family ────────────────────────────────────────────────────────────────
+// ─── Font family ─────────────────────────────────────────────────────────────
 
-/// Font family configuration
+/// Font family configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontFamily {
     pub name: String,
@@ -19,7 +22,47 @@ pub struct FontFamily {
     pub bold_italic: Option<Vec<u8>>,
 }
 
-// ─── Font manager ───────────────────────────────────────────────────────────────
+impl FontFamily {
+    /// The requested style's bytes, falling back to the regular variant.
+    pub fn variant(&self, bold: bool, italic: bool) -> Option<&[u8]> {
+        let data = match (bold, italic) {
+            (true, true) => self.bold_italic.as_ref(),
+            (true, false) => self.bold.as_ref(),
+            (false, true) => self.italic.as_ref(),
+            (false, false) => self.normal.as_ref(),
+        };
+        data.or(self.normal.as_ref()).map(|v| v.as_slice())
+    }
+}
+
+// ─── Embedded fonts ──────────────────────────────────────────────────────────
+
+const SANS_REGULAR: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Regular.ttf");
+const SANS_BOLD: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Bold.ttf");
+const SANS_ITALIC: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Italic.ttf");
+const SANS_BOLD_ITALIC: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-BoldItalic.ttf");
+const MONO_REGULAR: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf");
+const MONO_BOLD: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Bold.ttf");
+const MONO_ITALIC: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Italic.ttf");
+const MONO_BOLD_ITALIC: &[u8] = include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-BoldItalic.ttf");
+
+/// Borrow an embedded font's bytes straight from the binary — no copy. `None` if
+/// `family` isn't one of the embedded families.
+pub fn embedded_font(family: &str, bold: bool, italic: bool) -> Option<&'static [u8]> {
+    Some(match (family, bold, italic) {
+        ("Liberation Sans", false, false) => SANS_REGULAR,
+        ("Liberation Sans", true, false) => SANS_BOLD,
+        ("Liberation Sans", false, true) => SANS_ITALIC,
+        ("Liberation Sans", true, true) => SANS_BOLD_ITALIC,
+        ("Liberation Mono", false, false) => MONO_REGULAR,
+        ("Liberation Mono", true, false) => MONO_BOLD,
+        ("Liberation Mono", false, true) => MONO_ITALIC,
+        ("Liberation Mono", true, true) => MONO_BOLD_ITALIC,
+        _ => return None,
+    })
+}
+
+// ─── Font manager ────────────────────────────────────────────────────────────
 
 /// Font manager — loads and provides font data to Krilla.
 /// Subsetting is handled automatically by Krilla during PDF serialization.
@@ -43,49 +86,25 @@ impl FontManager {
             return Ok(());
         }
 
-        self.fonts.insert(
-            "Liberation Sans".to_string(),
-            FontFamily {
-                name: "Liberation Sans".to_string(),
-                normal: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Regular.ttf").to_vec(),
-                ),
-                bold: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Bold.ttf").to_vec(),
-                ),
-                italic: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Italic.ttf").to_vec(),
-                ),
-                bold_italic: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationSans-BoldItalic.ttf").to_vec(),
-                ),
-            },
-        );
-
-        self.fonts.insert(
-            "Liberation Mono".to_string(),
-            FontFamily {
-                name: "Liberation Mono".to_string(),
-                normal: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf").to_vec(),
-                ),
-                bold: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Bold.ttf").to_vec(),
-                ),
-                italic: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Italic.ttf").to_vec(),
-                ),
-                bold_italic: Some(
-                    include_bytes!("../../fonts/liberation-fonts-ttf-2.1.5/LiberationMono-BoldItalic.ttf").to_vec(),
-                ),
-            },
-        );
+        for family in ["Liberation Sans", "Liberation Mono"] {
+            let variant = |bold, italic| embedded_font(family, bold, italic).map(<[u8]>::to_vec);
+            self.fonts.insert(
+                family.to_string(),
+                FontFamily {
+                    name: family.to_string(),
+                    normal: variant(false, false),
+                    bold: variant(true, false),
+                    italic: variant(false, true),
+                    bold_italic: variant(true, true),
+                },
+            );
+        }
 
         self.embedded_fonts_loaded = true;
         Ok(())
     }
 
-    /// Register a custom font family
+    /// Register a custom font family.
     pub fn register_font(&mut self, family: FontFamily) -> Result<()> {
         if family.normal.is_none()
             && family.bold.is_none()
@@ -101,29 +120,16 @@ impl FontManager {
         Ok(())
     }
 
-    /// Get font data for a specific family and style
+    /// Get font data for a specific family and style.
     pub fn get_font(&self, family: &str, bold: bool, italic: bool) -> Result<&[u8]> {
         let font_family = self
             .fonts
             .get(family)
             .ok_or_else(|| PdfError::FontError(format!("Font family '{}' not found", family)))?;
 
-        let font_data = match (bold, italic) {
-            (true, true) => font_family.bold_italic.as_ref(),
-            (true, false) => font_family.bold.as_ref(),
-            (false, true) => font_family.italic.as_ref(),
-            (false, false) => font_family.normal.as_ref(),
-        };
-
-        font_data
-            .or(font_family.normal.as_ref())
-            .map(|v| v.as_slice())
-            .ok_or_else(|| {
-                PdfError::FontError(format!(
-                    "No suitable font variant found for '{}'",
-                    family
-                ))
-            })
+        font_family.variant(bold, italic).ok_or_else(|| {
+            PdfError::FontError(format!("No suitable font variant found for '{}'", family))
+        })
     }
 
 }

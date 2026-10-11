@@ -266,11 +266,11 @@ Mixes freely with layout mode.
 
 **`path(points)`** `.fill(c)` `.stroke(c, w?)` `.closed()` `.open()`
 
-**`image(data)`** — PNG/JPEG/WebP auto-detected — `.at(x,y)` `.size(w,h)` `.fit(maxWidth)`
+**`image(data)`** — PNG/JPEG/GIF/WebP auto-detected, JPEG EXIF orientation applied — `.at(x,y)` `.size(w,h)` `.fit(maxWidth)`; a missing width or height follows the aspect ratio
 
 **`link(url, x, y, w, h)`** — clickable annotation overlay
 
-**`imageSize(data)`** — returns `{ width, height } | null` from PNG/JPEG/WebP header bytes
+**`imageSize(data)`** — returns `{ width, height } | null` from PNG/JPEG/GIF/WebP header bytes (as displayed, EXIF orientation applied)
 
 ### Font constants
 

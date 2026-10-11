@@ -345,7 +345,10 @@ path([[50,100], [200,100], [125,200]])
 ### image(data, opts?)
 
 ```ts
-// data: Uint8Array — PNG, JPEG, or WebP (auto-detected from magic bytes)
+// data: Uint8Array — PNG, JPEG, GIF, or WebP (auto-detected from magic bytes)
+// Size: give width and/or height; a missing one follows the aspect ratio, and with
+// neither the image is drawn at its pixel size (1px = 1pt). JPEG EXIF orientation
+// is applied, so portrait phone photos come out upright.
 image(pngBytes)
   .at(x, y)
   .width(n)
@@ -364,7 +367,8 @@ link("https://example.com", 50, 450, 200, 18)
 ### imageSize(data: Uint8Array)
 
 ```ts
-// Parse pixel dimensions from PNG, JPEG, or WebP header bytes without fully decoding.
+// Displayed pixel dimensions from PNG, JPEG, GIF, or WebP header bytes, without
+// decoding. For a JPEG whose EXIF orientation turns it 90°, width/height are swapped.
 const dims = imageSize(pngBytes); // returns { width, height } | null
 ```
 

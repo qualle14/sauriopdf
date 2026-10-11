@@ -1,6 +1,6 @@
 [package]
 name = "sauriopdf-core"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 authors = ["Qualle14"]
 description = "High-performance PDF generator using Krilla, compiled to WASM"
@@ -22,13 +22,14 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde-wasm-bindgen = "0.6"
 
-# Image support
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-
 # Real glyph advance widths for text wrapping (hmtx/hhea tables) — already in the
 # dependency tree transitively via Krilla's font stack; pinned directly so our own
 # code can use it too.
 ttf-parser = "0.25"
+
+# Text shaping with a cached face (see src/document/shape.rs). Must stay on the
+# same version Krilla depends on, so the glyph output matches draw_text().
+rustybuzz = "0.20"
 
 # Error handling
 thiserror = "2.0"
@@ -53,7 +54,7 @@ default = ["console_error_panic_hook"]
 wasm-bindgen-test = "0.3"
 
 [profile.release]
-opt-level = "z"     # Optimize for size
+opt-level = 3       # Speed: ~2.5x faster render than "z" for ~6% more .wasm
 lto = true          # Enable Link Time Optimization
 codegen-units = 1   # Better optimization
 strip = true        # Strip symbols

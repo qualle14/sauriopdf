@@ -8,7 +8,7 @@ export class Color {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Black color
+     * Black color.
      */
     static black(): Color;
     /**
@@ -17,7 +17,7 @@ export class Color {
     static from_hex(hex: string): Color;
     constructor(r: number, g: number, b: number, a: number);
     /**
-     * White color
+     * White color.
      */
     static white(): Color;
     a: number;
@@ -27,7 +27,7 @@ export class Color {
 }
 
 /**
- * Font style
+ * Font style.
  */
 export enum FontStyle {
     Normal = 0,
@@ -36,7 +36,7 @@ export enum FontStyle {
 }
 
 /**
- * Font weight
+ * Font weight.
  */
 export enum FontWeight {
     Thin = 0,
@@ -51,18 +51,18 @@ export enum FontWeight {
 }
 
 /**
- * Margin specification
+ * Margin specification.
  */
 export class Margin {
     free(): void;
     [Symbol.dispose](): void;
     constructor(top: number, right: number, bottom: number, left: number);
     /**
-     * Create symmetric margin
+     * Create symmetric margin.
      */
     static symmetric(vertical: number, horizontal: number): Margin;
     /**
-     * Create uniform margin
+     * Create uniform margin.
      */
     static uniform(value: number): Margin;
     bottom: number;
@@ -72,7 +72,7 @@ export class Margin {
 }
 
 /**
- * Page orientation
+ * Page orientation.
  */
 export enum Orientation {
     Portrait = 0,
@@ -80,7 +80,7 @@ export enum Orientation {
 }
 
 /**
- * Page size presets
+ * Page size presets.
  */
 export enum PageSize {
     A4 = 0,
@@ -93,7 +93,7 @@ export enum PageSize {
 }
 
 /**
- * Point/Position in 2D space
+ * Point/Position in 2D space.
  */
 export class Point {
     free(): void;
@@ -104,7 +104,7 @@ export class Point {
 }
 
 /**
- * Rectangle/Size
+ * Rectangle/Size.
  */
 export class Rect {
     free(): void;
@@ -117,7 +117,7 @@ export class Rect {
 }
 
 /**
- * Text alignment
+ * Text alignment.
  */
 export enum TextAlign {
     Left = 0,
@@ -153,12 +153,12 @@ export function measureChars(font_family: string, bold: boolean, italic: boolean
 export function registerFont(name: string, font_data: Uint8Array): void;
 
 /**
- * Simple test function to verify WASM is working
+ * Simple test function to verify WASM is working.
  */
 export function testWasm(): string;
 
 /**
- * Get library version
+ * Get library version.
  */
 export function version(): string;
 
@@ -188,30 +188,30 @@ export interface InitOutput {
     readonly color_new: (a: number, b: number, c: number, d: number) => number;
     readonly color_white: () => number;
     readonly generatePdf: (a: number, b: number, c: number) => void;
-    readonly initialize: () => void;
     readonly margin_new: (a: number, b: number, c: number, d: number) => number;
     readonly margin_symmetric: (a: number, b: number) => number;
     readonly margin_uniform: (a: number) => number;
     readonly measureChars: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
-    readonly point_new: (a: number, b: number) => number;
     readonly registerFont: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly testWasm: (a: number) => void;
     readonly version: (a: number) => void;
-    readonly __wbg_set_rect_x: (a: number, b: number) => void;
-    readonly __wbg_set_point_x: (a: number, b: number) => void;
+    readonly __wbg_rect_free: (a: number, b: number) => void;
     readonly __wbg_set_margin_top: (a: number, b: number) => void;
-    readonly __wbg_get_rect_x: (a: number) => number;
-    readonly __wbg_set_rect_y: (a: number, b: number) => void;
-    readonly __wbg_get_rect_y: (a: number) => number;
-    readonly __wbg_get_point_x: (a: number) => number;
+    readonly __wbg_set_point_x: (a: number, b: number) => void;
     readonly __wbg_set_point_y: (a: number, b: number) => void;
     readonly __wbg_set_rect_height: (a: number, b: number) => void;
     readonly __wbg_set_rect_width: (a: number, b: number) => void;
-    readonly __wbg_rect_free: (a: number, b: number) => void;
+    readonly __wbg_set_rect_x: (a: number, b: number) => void;
+    readonly __wbg_set_rect_y: (a: number, b: number) => void;
+    readonly point_new: (a: number, b: number) => number;
     readonly __wbg_get_margin_top: (a: number) => number;
+    readonly __wbg_get_point_x: (a: number) => number;
     readonly __wbg_get_point_y: (a: number) => number;
     readonly __wbg_get_rect_height: (a: number) => number;
     readonly __wbg_get_rect_width: (a: number) => number;
+    readonly __wbg_get_rect_x: (a: number) => number;
+    readonly __wbg_get_rect_y: (a: number) => number;
+    readonly initialize: () => void;
     readonly rect_new: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;

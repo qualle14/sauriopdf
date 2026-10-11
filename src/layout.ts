@@ -17,9 +17,10 @@
  * spends actually rendering it. `charWidths()` below caches every character's
  * width per (font, bold, size) the first time it's measured, for the life of
  * the process — after that, repeated text in the same font/size is free.
- * Both cache dimensions are LRU-bounded (see `LRUMap`): a long-running server
- * generating documents with arbitrary, non-repeating fonts/sizes/text (e.g.
- * font sizes computed per document) can't grow either one without limit.
+ * Both cache dimensions are bounded (fonts by `LRUMap`, characters by
+ * `setBounded()`): a long-running server generating documents with arbitrary,
+ * non-repeating fonts/sizes/text (e.g. font sizes computed per document) can't
+ * grow either one without limit.
  */
 
 import { measureChars } from "./wasm.ts";
@@ -27,7 +28,7 @@ import type { Align } from "./types.ts";
 
 const DEFAULT_FONT = "Liberation Sans";
 
-// ─── Wrapping engine (internal) ─────────────────────────────────────────────────
+// ─── Wrapping engine (internal) ──────────────────────────────────────────────
 
 /**
  * A Map bounded to `capacity` entries — once full, inserting a new key evicts
@@ -49,10 +50,6 @@ class LRUMap<K, V> {
     return value;
   }
 
-  has(key: K): boolean {
-    return this.map.has(key);
-  }
-
   set(key: K, value: V): void {
     if (this.map.has(key)) {
       this.map.delete(key);
@@ -72,18 +69,36 @@ const MAX_FONT_KEYS = 200;
 // Comfortably covers Latin/Cyrillic/Greek plus a healthy CJK subset per font.
 const MAX_CHARS_PER_FONT = 4096;
 
-// One width-per-character map per distinct (fontFamily, bold, fontSize) combo.
-const _widthCache = new LRUMap<string, LRUMap<string, number>>(MAX_FONT_KEYS);
+// One code point → width map per distinct (fontFamily, bold, fontSize) combo.
+const _widthCache = new LRUMap<string, Map<number, number>>(MAX_FONT_KEYS);
 
 function _cacheKey(fontFamily: string, bold: boolean, fontSize: number): string {
   return `${fontFamily}\0${bold}\0${fontSize}`;
 }
 
 /**
- * Per-character advance widths (points) for `text` in the given font/size.
- * Only characters not already in the cache for this (font, bold, size) cross
- * into WASM — as one batched `measureChars()` call for all of them at once,
- * not one call per character.
+ * Insert into a per-font width map, evicting the oldest entry once it holds
+ * `MAX_CHARS_PER_FONT`. Unlike `LRUMap`, a hit never reorders anything: this
+ * map is read once per character of every measured string, so a hit has to
+ * stay a plain `Map.get()`.
+ */
+function setBounded(map: Map<number, number>, key: number, value: number): void {
+  if (map.size >= MAX_CHARS_PER_FONT) {
+    map.delete(map.keys().next().value as number);
+  }
+  map.set(key, value);
+}
+
+/**
+ * Per-character advance widths (points) for `text` in the given font/size,
+ * one entry per UTF-16 code unit so they line up with string indices. A
+ * character outside the BMP (an emoji, say) gets its full width at its first
+ * code unit and 0 at the second.
+ *
+ * The cache is keyed by code point, not code unit: two different emoji share
+ * the same leading surrogate, so a per-unit key would mix up their widths.
+ * Only code points not already cached for this (font, bold, size) cross into
+ * WASM — as one batched `measureChars()` call, not one call per character.
  */
 function charWidths(
   text: string,
@@ -91,36 +106,56 @@ function charWidths(
   bold: boolean,
   fontFamily: string,
 ): Float32Array {
-  if (text.length === 0) return new Float32Array(0);
+  const result = new Float32Array(text.length);
+  if (text.length === 0) return result;
 
   const key = _cacheKey(fontFamily, bold, fontSize);
   let cache = _widthCache.get(key);
   if (!cache) {
-    cache = new LRUMap<string, number>(MAX_CHARS_PER_FONT);
+    cache = new Map<number, number>();
     _widthCache.set(key, cache);
   }
 
-  let missing = "";
-  const queued = new Set<string>();
+  // First pass: fill every cache hit, collect each missing code point once.
+  // The cache doesn't change during this pass, so a code point is either a hit
+  // everywhere it appears or a miss everywhere.
+  let missing: Set<number> | null = null;
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (!cache.has(ch) && !queued.has(ch)) {
-      missing += ch;
-      queued.add(ch);
-    }
+    const cp = text.codePointAt(i)!;
+    const w = cache.get(cp);
+    if (w !== undefined) result[i] = w;
+    else (missing ??= new Set()).add(cp);
+    if (cp > 0xffff) i++; // trailing surrogate keeps width 0
+  }
+  if (missing === null) return result;
+
+  // Wrap-width estimation never varies by italic — italic glyphs render
+  // fine, they just measure against the upright metrics (matches the
+  // accuracy the old average-width formula already had).
+  const codePoints = [...missing];
+  const measured = measureChars(
+    fontFamily,
+    bold,
+    false,
+    String.fromCodePoint(...codePoints),
+    fontSize,
+  );
+  const fresh = new Map<number, number>();
+  let at = 0; // UTF-16 index into the measured string
+  for (const cp of codePoints) {
+    fresh.set(cp, measured[at]);
+    setBounded(cache, cp, measured[at]);
+    at += cp > 0xffff ? 2 : 1;
   }
 
-  if (missing.length > 0) {
-    // Wrap-width estimation never varies by italic — italic glyphs render
-    // fine, they just measure against the upright metrics (matches the
-    // accuracy the old average-width formula already had).
-    const measured = measureChars(fontFamily, bold, false, missing, fontSize);
-    for (let i = 0; i < missing.length; i++) cache.set(missing[i], measured[i]);
-  }
-
-  const result = new Float32Array(text.length);
+  // Second pass: fill the misses. Read from `fresh`, not `cache`, since a
+  // string with more distinct characters than the cache holds may already
+  // have evicted some of what it just measured.
   for (let i = 0; i < text.length; i++) {
-    result[i] = cache.get(text[i])!;
+    const cp = text.codePointAt(i)!;
+    const w = fresh.get(cp);
+    if (w !== undefined) result[i] = w;
+    if (cp > 0xffff) i++;
   }
   return result;
 }
@@ -154,7 +189,9 @@ function chunkWordByWidth(
 
   for (let i = 0; i < word.length; i++) {
     const w = widths[at + i];
-    if (chunkWidth + w > maxWidth && i > chunkStart) {
+    // Never split between the two halves of a surrogate pair.
+    const isTrailSurrogate = (word.charCodeAt(i) & 0xfc00) === 0xdc00;
+    if (chunkWidth + w > maxWidth && i > chunkStart && !isTrailSurrogate) {
       chunks.push(word.slice(chunkStart, i));
       chunkStart = i;
       chunkWidth = 0;
@@ -213,7 +250,7 @@ function wrapParagraph(
   return lines;
 }
 
-// ─── Public API ─────────────────────────────────────────────────────────────────
+// ─── Public API ──────────────────────────────────────────────────────────────
 
 /** Break content into lines that fit within maxWidth. Respects `\n`. */
 export function wrapLines(
@@ -236,7 +273,7 @@ export function wrapLines(
   return result.length > 0 ? result : [""];
 }
 
-/** Measure the rendered width of a single line of text */
+/** Measure the rendered width of a single line of text. */
 export function estimateLineWidth(
   line: string,
   fontSize: number,
@@ -277,7 +314,7 @@ export function estimateLineCount(
   return wrapLines(content, maxWidth, fontSize, bold, fontFamily).length;
 }
 
-/** Estimated block height of a text string after wrapping */
+/** Estimated block height of a text string after wrapping. */
 export function estimateTextHeight(
   content: string,
   maxWidth: number,

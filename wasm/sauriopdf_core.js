@@ -22,7 +22,7 @@ export class Color {
         wasm.__wbg_color_free(ptr, 0);
     }
     /**
-     * Black color
+     * Black color.
      * @returns {Color}
      */
     static black() {
@@ -64,7 +64,7 @@ export class Color {
         return this;
     }
     /**
-     * White color
+     * White color.
      * @returns {Color}
      */
     static white() {
@@ -127,7 +127,7 @@ export class Color {
 if (Symbol.dispose) Color.prototype[Symbol.dispose] = Color.prototype.free;
 
 /**
- * Font style
+ * Font style.
  * @enum {0 | 1 | 2}
  */
 export const FontStyle = Object.freeze({
@@ -137,7 +137,7 @@ export const FontStyle = Object.freeze({
 });
 
 /**
- * Font weight
+ * Font weight.
  * @enum {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}
  */
 export const FontWeight = Object.freeze({
@@ -153,7 +153,7 @@ export const FontWeight = Object.freeze({
 });
 
 /**
- * Margin specification
+ * Margin specification.
  */
 export class Margin {
     static __wrap(ptr) {
@@ -214,7 +214,7 @@ export class Margin {
         return this;
     }
     /**
-     * Create symmetric margin
+     * Create symmetric margin.
      * @param {number} vertical
      * @param {number} horizontal
      * @returns {Margin}
@@ -224,7 +224,7 @@ export class Margin {
         return Margin.__wrap(ret);
     }
     /**
-     * Create uniform margin
+     * Create uniform margin.
      * @param {number} value
      * @returns {Margin}
      */
@@ -260,7 +260,7 @@ export class Margin {
 if (Symbol.dispose) Margin.prototype[Symbol.dispose] = Margin.prototype.free;
 
 /**
- * Page orientation
+ * Page orientation.
  * @enum {0 | 1}
  */
 export const Orientation = Object.freeze({
@@ -269,7 +269,7 @@ export const Orientation = Object.freeze({
 });
 
 /**
- * Page size presets
+ * Page size presets.
  * @enum {0 | 1 | 2 | 3 | 4 | 5 | 6}
  */
 export const PageSize = Object.freeze({
@@ -283,7 +283,7 @@ export const PageSize = Object.freeze({
 });
 
 /**
- * Point/Position in 2D space
+ * Point/Position in 2D space.
  */
 export class Point {
     __destroy_into_raw() {
@@ -336,7 +336,7 @@ export class Point {
 if (Symbol.dispose) Point.prototype[Symbol.dispose] = Point.prototype.free;
 
 /**
- * Rectangle/Size
+ * Rectangle/Size.
  */
 export class Rect {
     __destroy_into_raw() {
@@ -417,7 +417,7 @@ export class Rect {
 if (Symbol.dispose) Rect.prototype[Symbol.dispose] = Rect.prototype.free;
 
 /**
- * Text alignment
+ * Text alignment.
  * @enum {0 | 1 | 2 | 3}
  */
 export const TextAlign = Object.freeze({
@@ -522,7 +522,7 @@ export function registerFont(name, font_data) {
 }
 
 /**
- * Simple test function to verify WASM is working
+ * Simple test function to verify WASM is working.
  * @returns {string}
  */
 export function testWasm() {
@@ -543,7 +543,7 @@ export function testWasm() {
 }
 
 /**
- * Get library version
+ * Get library version.
  * @returns {string}
  */
 export function version() {

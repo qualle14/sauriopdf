@@ -1,7 +1,10 @@
+//! Content elements — the Rust side of the JSON protocol (`ContentElement` and
+//! the text, image, link and shape payloads it carries).
+
 use crate::types::{Color, Point, Rect, TextAlign};
 use serde::{Deserialize, Serialize};
 
-// ─── Stroke style enums ───────────────────────────────────────────────────────
+// ─── Stroke style enums ──────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 pub enum LineCap {
@@ -19,7 +22,7 @@ pub enum LineJoin {
     Bevel,
 }
 
-// ─── Text element ─────────────────────────────────────────────────────────────
+// ─── Text element ────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextElement {
@@ -50,27 +53,38 @@ impl Default for TextElement {
     }
 }
 
-// ─── Image element ────────────────────────────────────────────────────────────
+// ─── Image element ───────────────────────────────────────────────────────────
 
-/// Base64-encoded image. Sent as a string in JSON to avoid the ~4× overhead
-/// of serialising raw bytes as a JSON integer array.
+/// An image, either by index into the document's shared `images` table
+/// (`image`) or inline as base64 (`data`). The TypeScript side always sends an
+/// index, so a logo repeated on every page travels and decodes once; inline
+/// `data` still works for raw elements built by hand.
+///
+/// A missing `width` or `height` is filled in from the image's aspect ratio;
+/// with both missing the image is drawn at its pixel size (1px = 1pt).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageElement {
-    pub data: String,
+    #[serde(default)]
+    pub image: Option<usize>,
+    #[serde(default)]
+    pub data: Option<String>,
     pub position: Point,
     pub width: Option<f32>,
     pub height: Option<f32>,
-    pub format: ImageFormat,
+    /// Informational only: the renderer detects the format from the bytes.
+    #[serde(default)]
+    pub format: Option<ImageFormat>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum ImageFormat {
     Png,
     Jpeg,
+    Gif,
     Webp,
 }
 
-// ─── Link element ─────────────────────────────────────────────────────────────
+// ─── Link element ────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkElement {
@@ -79,7 +93,7 @@ pub struct LinkElement {
     pub text: Option<String>,
 }
 
-// ─── Shape elements ───────────────────────────────────────────────────────────
+// ─── Shape elements ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ShapeElement {
@@ -126,7 +140,7 @@ pub enum ShapeElement {
     },
 }
 
-// ─── Top-level content element ────────────────────────────────────────────────
+// ─── Top-level content element ───────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ContentElement {
@@ -136,7 +150,7 @@ pub enum ContentElement {
     Shape(ShapeElement),
 }
 
-// ─── Tests ────────────────────────────────────────────────────────────────────
+// ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {

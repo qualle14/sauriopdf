@@ -1,3 +1,7 @@
+//! Document model — configuration, metadata and pages. Rendering lives in
+//! `document::render`, text shaping in `document::shape`, image loading in
+//! `document::image`, path math in `document::geometry`.
+
 use crate::content::ContentElement;
 use crate::error::Result;
 use crate::fonts::FontManager;
@@ -5,9 +9,11 @@ use crate::types::{Margin, Orientation, PageDimensions, PageSize};
 use serde::{Deserialize, Serialize};
 
 mod geometry;
+mod image;
 mod render;
+mod shape;
 
-// ─── Document metadata ────────────────────────────────────────────────────────
+// ─── Document metadata ───────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentMetadata {
@@ -32,7 +38,7 @@ impl Default for DocumentMetadata {
     }
 }
 
-// ─── Document configuration ───────────────────────────────────────────────────
+// ─── Document configuration ──────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentConfig {
@@ -42,7 +48,7 @@ pub struct DocumentConfig {
     pub metadata: DocumentMetadata,
     pub compress: bool,
     pub pdf_version: String,
-    /// PDF/A conformance level: "1a", "1b", "2a", "2b", "2u", "3a", "3b", "3u"
+    /// PDF/A conformance level: "1a", "1b", "2a", "2b", "2u", "3a", "3b", "3u".
     #[serde(default)]
     pub pdfa: Option<String>,
     /// Width in points when page_size = Custom.
@@ -69,7 +75,7 @@ impl Default for DocumentConfig {
     }
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Page {
@@ -87,7 +93,7 @@ impl Page {
     }
 }
 
-// ─── PDF document ─────────────────────────────────────────────────────────────
+// ─── PDF document ────────────────────────────────────────────────────────────
 //
 // Rendering (`render()` and friends) lives in `document::render`; path-building
 // math lives in `document::geometry`. Both are submodules so they can still
@@ -97,13 +103,15 @@ pub struct PdfDocument {
     config: DocumentConfig,
     pages: Vec<Page>,
     font_manager: FontManager,
+    /// Base64 image data shared by every page; `ImageElement::image` indexes it.
+    images: Vec<String>,
 }
 
 impl PdfDocument {
     pub fn new(config: DocumentConfig) -> Self {
         let mut font_manager = FontManager::new();
         let _ = font_manager.load_embedded_fonts();
-        Self { config, pages: Vec::new(), font_manager }
+        Self { config, pages: Vec::new(), font_manager, images: Vec::new() }
     }
 
     pub fn add_page(&mut self) -> &mut Page {
@@ -123,6 +131,11 @@ impl PdfDocument {
             self.add_page();
         }
         self.pages.last_mut().unwrap()
+    }
+
+    /// Set the shared image table that `ImageElement::image` indices point into.
+    pub fn set_images(&mut self, images: Vec<String>) {
+        self.images = images;
     }
 
     pub fn font_manager(&mut self) -> &mut FontManager {
