@@ -17,7 +17,7 @@
 
 import { ensureWasmReady, generatePdf, registerFont } from "./wasm.ts";
 
-// ─── Message protocol (mirrors src/pool.ts) ──────────────────────────────────────
+// ─── Message protocol (mirrors src/pool.ts) ──────────────────────────────────
 
 type InMessage =
   | { type: "registerFont"; name: string; data: Uint8Array }
@@ -42,7 +42,7 @@ function handle(msg: InMessage, reply: (r: OutMessage, transfer?: Transferable[]
   }
 }
 
-// ─── Runtime binding ─────────────────────────────────────────────────────────────
+// ─── Runtime binding ─────────────────────────────────────────────────────────
 
 /** Mirrors src/pool.ts's isNode() — must agree on which side spawned this worker. */
 function isNode(): boolean {

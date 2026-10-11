@@ -17,7 +17,7 @@
 
 import { registerFont as registerFontCore } from "./wasm.ts";
 
-// ─── Message protocol (mirrors src/worker-entry.ts) ──────────────────────────────
+// ─── Message protocol (mirrors src/worker-entry.ts) ──────────────────────────
 
 type InMessage =
   | { type: "registerFont"; name: string; data: Uint8Array }
@@ -44,7 +44,7 @@ interface WorkerLike {
 
 const READY_TIMEOUT_MS = 10_000;
 
-// ─── Runtime detection ────────────────────────────────────────────────────────────
+// ─── Runtime detection ───────────────────────────────────────────────────────
 
 /**
  * True only for real Node.js — Bun also sets `process.versions.node` for
@@ -109,7 +109,7 @@ async function makeWorkerFactory(url: URL): Promise<() => WorkerLike> {
   };
 }
 
-// ─── Pool ─────────────────────────────────────────────────────────────────────────
+// ─── Pool ────────────────────────────────────────────────────────────────────
 
 class PDFWorkerPool {
   private workers: WorkerLike[] = [];
@@ -207,7 +207,7 @@ function workerUnsupportedError(cause: unknown): Error {
   );
 }
 
-// ─── Public API ─────────────────────────────────────────────────────────────────
+// ─── Public API ──────────────────────────────────────────────────────────────
 
 const _fontCache = new Map<string, Uint8Array>();
 let _pool: PDFWorkerPool | null = null;

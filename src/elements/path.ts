@@ -1,7 +1,11 @@
+/**
+ * Path builder — an open or closed polyline, filled and/or stroked.
+ */
+
 import { parseColor } from "../colors.ts";
 import type { Buildable, ColorInput, RawElement, RGBA } from "../types.ts";
 
-// ─── Point helpers ──────────────────────────────────────────────────────────────
+// ─── Point helpers ───────────────────────────────────────────────────────────
 
 type PointInput = [number, number] | { x: number; y: number };
 
@@ -9,7 +13,7 @@ function toXY(p: PointInput): { x: number; y: number } {
   return Array.isArray(p) ? { x: p[0], y: p[1] } : p;
 }
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 export class PathElement implements Buildable {
   private _pts: { x: number; y: number }[];
@@ -69,7 +73,7 @@ export class PathElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a polygon/path */
+/** Create a polygon/path. */
 export function path(
   points: PointInput[],
   opts?: {

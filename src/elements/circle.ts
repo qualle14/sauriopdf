@@ -1,7 +1,11 @@
+/**
+ * Circle builder — a filled and/or stroked circle by center and radius.
+ */
+
 import { parseColor } from "../colors.ts";
 import type { Buildable, ColorInput, RawElement, RGBA } from "../types.ts";
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 export class CircleElement implements Buildable {
   private _fill: RGBA | null = null;
@@ -54,7 +58,7 @@ export class CircleElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a circle */
+/** Create a circle. */
 export function circle(
   x: number,
   y: number,

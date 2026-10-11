@@ -1,6 +1,10 @@
+/**
+ * Link builder — a clickable URL annotation over a rectangle of the page.
+ */
+
 import type { Buildable, RawElement } from "../types.ts";
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 /**
  * Hyperlink annotation — places a clickable region over an area of the page.
@@ -44,7 +48,7 @@ export class LinkElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a hyperlink annotation */
+/** Create a hyperlink annotation. */
 export function link(
   url: string,
   x: number,

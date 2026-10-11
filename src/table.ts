@@ -18,7 +18,7 @@ import { parseColor } from "./colors.ts";
 import { alignmentOffset, estimateLineWidth, wrapLines } from "./layout.ts";
 import type { Align, RawElement, RGBA, TableOptions } from "./types.ts";
 
-/** Approximate ratio of cap-height to em-size for Liberation Sans */
+/** Approximate ratio of cap-height to em-size for Liberation Sans. */
 const CAP_RATIO = 0.72;
 
 export function buildTableElements(
@@ -36,7 +36,7 @@ export function buildTableElements(
   const hasBorder = opts.borders !== false;
   const lineH = fontSize * 1.4;
 
-  // Resolve column widths
+  // Resolve column widths.
   const colCount = Math.max(
     opts.headers?.length ?? 0,
     ...opts.rows.map((r) => r.length),
@@ -46,7 +46,7 @@ export function buildTableElements(
     ? opts.widths.map((w) => w <= 1 ? w * contentWidth : w)
     : autoColWidths(opts.headers, opts.rows, colCount, contentWidth, fontSize, cellPad, font);
 
-  // ── Height helpers ──────────────────────────────────────────────────────────
+  // ── Height helpers ─────────────────────────────────────────────────────────
 
   function cellLineCount(text: string, colIdx: number, bold: boolean): number {
     const cellW = (widths[colIdx] ?? contentWidth) - cellPad * 2;
@@ -68,7 +68,7 @@ export function buildTableElements(
     return Math.max(minRowH, Math.ceil(h));
   }
 
-  // ── Pre-compute row heights ─────────────────────────────────────────────────
+  // ── Pre-compute row heights ────────────────────────────────────────────────
 
   const headerH = (opts.headers?.length ?? 0) > 0
     ? computeRowH(opts.headers!, true)
@@ -180,7 +180,7 @@ export function buildTableElements(
   return { elements, height: curY - y };
 }
 
-// ─── Auto column widths ────────────────────────────────────────────────────────
+// ─── Auto column widths ──────────────────────────────────────────────────────
 
 /**
  * Estimate optimal column widths from content when the caller provides none.
@@ -224,7 +224,7 @@ function autoColWidths(
   return raw.map((w) => Math.round(w * scale));
 }
 
-// ─── Private helpers ──────────────────────────────────────────────────────────
+// ─── Private helpers ─────────────────────────────────────────────────────────
 
 /**
  * Emit one Text element per wrapped line within a cell.

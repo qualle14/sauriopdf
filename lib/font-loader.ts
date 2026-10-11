@@ -66,13 +66,13 @@ export async function loadFonts(fonts: FontConfig[]): Promise<void> {
   }
 }
 
-/** Load a single font by name and path */
+/** Load a single font by name and path. */
 export async function loadFont(name: string, path: string): Promise<void> {
   const data = await readBytes(path);
   registerFont(name, data);
 }
 
-// ─── Runtime-agnostic file reader ──────────────────────────────────────────────
+// ─── Runtime-agnostic file reader ────────────────────────────────────────────
 
 async function readBytes(path: string): Promise<Uint8Array> {
   const isFileUrl = path.startsWith("file:");
@@ -82,7 +82,7 @@ async function readBytes(path: string): Promise<Uint8Array> {
     | { readFile(p: string | URL): Promise<Uint8Array> }
     | undefined;
 
-  // Deno — pass URL object when given a file:// URL so Deno resolves it correctly
+  // Deno — pass URL object when given a file:// URL so Deno resolves it correctly.
   if (_Deno !== undefined) {
     return _Deno.readFile(isFileUrl ? new URL(path) : path);
   }

@@ -1,7 +1,11 @@
+/**
+ * Line builder — a straight stroked segment with cap/join and dash options.
+ */
+
 import { parseColor } from "../colors.ts";
 import type { Buildable, ColorInput, LineCap, LineJoin, RawElement, RGBA } from "../types.ts";
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 export class LineElement implements Buildable {
   private _color: RGBA = { r: 0, g: 0, b: 0, a: 1 };
@@ -77,7 +81,7 @@ export class LineElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a line */
+/** Create a line. */
 export function line(
   x1: number,
   y1: number,

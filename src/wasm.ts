@@ -11,7 +11,7 @@
 
 import wasmInit from "../wasm/sauriopdf_core.js";
 
-// ─── Raw WASM re-exports ────────────────────────────────────────────────────────
+// ─── Raw WASM re-exports ─────────────────────────────────────────────────────
 
 export {
   generatePdf,
@@ -21,7 +21,7 @@ export {
   version,
 } from "../wasm/sauriopdf_core.js";
 
-// ─── Init lifecycle ─────────────────────────────────────────────────────────────
+// ─── Init lifecycle ──────────────────────────────────────────────────────────
 
 function isNode(): boolean {
   const g = globalThis as Record<string, unknown>;

@@ -1,8 +1,13 @@
+/**
+ * Text builder — a single text run, or wrapped and aligned lines when given
+ * a `maxWidth()` (see `buildAll()`).
+ */
+
 import { parseColor } from "../colors.ts";
 import { alignmentOffset, estimateLineWidth, wrapLines } from "../layout.ts";
 import type { Align, Buildable, ColorInput, RawElement, RGBA } from "../types.ts";
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 export class TextElement implements Buildable {
   private _x: number;
@@ -78,7 +83,7 @@ export class TextElement implements Buildable {
     return this;
   }
 
-  // Read-only accessors used by the layout engine
+  // Read-only accessors used by the layout engine.
   get fontSize(): number {
     return this._size;
   }
@@ -142,7 +147,7 @@ export class TextElement implements Buildable {
         },
       });
 
-      // Underline: slightly below baseline
+      // Underline: slightly below baseline.
       if (this._underline && line.length > 0) {
         result.push({
           Shape: {
@@ -160,7 +165,7 @@ export class TextElement implements Buildable {
         });
       }
 
-      // Strikethrough: at mid cap-height
+      // Strikethrough: at mid cap-height.
       if (this._strikethrough && line.length > 0) {
         result.push({
           Shape: {
@@ -185,7 +190,7 @@ export class TextElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a text element */
+/** Create a text element. */
 export function text(content: string, x = 0, y = 0, size = 12): TextElement {
   return new TextElement(content, x, y, size);
 }

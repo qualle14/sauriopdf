@@ -13,7 +13,7 @@ import { shiftEl } from "./pdf-base.ts";
 import { LineElement, RectElement } from "./elements.ts";
 import type { ColorInput, PaddingSpec, SectionOptions } from "./types.ts";
 
-// ─── PDF class ────────────────────────────────────────────────────────────────
+// ─── PDF class ───────────────────────────────────────────────────────────────
 
 export class PDF extends PDFLayout {
   /**
@@ -36,10 +36,10 @@ export class PDF extends PDFLayout {
     const sectionX = this._cfg.margin.left;
     const sectionW = this._contentWidth();
 
-    // Build a sub-PDF whose coordinate origin matches the main page.
-    // margin.top  = where the cursor starts in absolute page coords
-    // margin.left/right = the inner column with padding applied
-    // height = huge so page breaks never trigger inside a section
+    // Build a sub-PDF whose coordinate origin matches the main page:
+    // `margin.top` is where the cursor starts in absolute page coords,
+    // `margin.left`/`right` bound the inner column with padding applied, and
+    // the height is huge so page breaks never trigger inside a section.
     const sub = new PDF();
     sub._dim = { ...this._dim, height: 999_999 };
     sub._cfg.margin = {
@@ -55,7 +55,7 @@ export class PDF extends PDFLayout {
     const contentH = sub._cursorY - (this._cursorY + pad.top);
     const sectionH = pad.top + contentH + pad.bottom;
 
-    // Reserve height — may break to a new page
+    // Reserve height — may break to a new page.
     const startY = this._cursorY;
     this._reserve(sectionH);
     const deltaY = this._cursorY - startY;
@@ -74,7 +74,7 @@ export class PDF extends PDFLayout {
       this._current.push(r.build());
     }
 
-    // If page broke, shift sub-elements to match new cursor position
+    // If page broke, shift sub-elements to match new cursor position.
     const subEls = deltaY === 0
       ? sub._current
       : sub._current.map((el) => shiftEl(el, 0, deltaY));
@@ -113,12 +113,12 @@ export class PDF extends PDFLayout {
     const cw = this._contentWidth();
     const x = this._cfg.margin.left;
 
-    // Resolve column widths
+    // Resolve column widths.
     const colWidths: number[] = opts?.widths?.length
       ? opts.widths.map((w) => (w <= 1 ? w * cw : w))
       : Array.from({ length: n }, () => (cw - gap * (n - 1)) / n);
 
-    // Build one sub-PDF per column, each clamped to its horizontal slot
+    // Build one sub-PDF per column, each clamped to its horizontal slot.
     let colX = x;
     const cols: PDF[] = colWidths.map((w, i) => {
       const sub = new PDF();
@@ -138,7 +138,7 @@ export class PDF extends PDFLayout {
 
     const maxH = Math.max(0, ...cols.map((col) => col._cursorY - this._cursorY));
 
-    // Reserve space; track potential page-break shift
+    // Reserve space; track potential page-break shift.
     const startY = this._cursorY;
     this._reserve(maxH);
     const deltaY = this._cursorY - startY;
@@ -152,7 +152,7 @@ export class PDF extends PDFLayout {
       this._current.push(...els);
     }
 
-    // Optional vertical dividers between columns
+    // Optional vertical dividers between columns.
     if (opts?.divider) {
       const divColor: ColorInput = opts.divider === true ? "#cccccc" : opts.divider;
       let cx = x;
@@ -171,7 +171,7 @@ export class PDF extends PDFLayout {
   }
 }
 
-// ─── Quick helper ─────────────────────────────────────────────────────────────
+// ─── Quick helper ────────────────────────────────────────────────────────────
 
 /**
  * Create and save a PDF in one call.

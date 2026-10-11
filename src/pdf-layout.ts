@@ -18,29 +18,29 @@ import { buildTableElements } from "./table.ts";
 import type { Align, ColorInput, TableOptions, TextStyle } from "./types.ts";
 
 export class PDFLayout extends PDFBase {
-  // ── Headings ──────────────────────────────────────────────────────────────
+  // ── Headings ───────────────────────────────────────────────────────────────
 
-  /** Heading level 1 — 28pt bold */
+  /** Heading level 1 — 28pt bold. */
   h1(content: string, opts?: TextStyle): this {
     return this._layoutText(content, 28, { bold: true, ...opts }, "heading");
   }
 
-  /** Heading level 2 — 22pt bold */
+  /** Heading level 2 — 22pt bold. */
   h2(content: string, opts?: TextStyle): this {
     return this._layoutText(content, 22, { bold: true, ...opts }, "heading");
   }
 
-  /** Heading level 3 — 17pt bold */
+  /** Heading level 3 — 17pt bold. */
   h3(content: string, opts?: TextStyle): this {
     return this._layoutText(content, 17, { bold: true, ...opts }, "heading");
   }
 
-  /** Heading level 4 — 14pt bold */
+  /** Heading level 4 — 14pt bold. */
   h4(content: string, opts?: TextStyle): this {
     return this._layoutText(content, 14, { bold: true, ...opts }, "heading");
   }
 
-  // ── Paragraph ────────────────────────────────────────────────────────────
+  // ── Paragraph ──────────────────────────────────────────────────────────────
 
   /**
    * Paragraph text — wraps to content width and auto-breaks pages.
@@ -59,15 +59,15 @@ export class PDFLayout extends PDFBase {
     return this._layoutText(content, opts?.size ?? 11, opts);
   }
 
-  // ── Utilities ─────────────────────────────────────────────────────────────
+  // ── Utilities ──────────────────────────────────────────────────────────────
 
-  /** Vertical blank space */
+  /** Vertical blank space. */
   spacer(points = 16): this {
     this._cursorY += points;
     return this;
   }
 
-  /** Horizontal rule */
+  /** Horizontal rule. */
   hr(opts?: { color?: ColorInput; width?: number }): this {
     const x = this._cfg.margin.left;
     const cw = this._contentWidth();
@@ -86,7 +86,7 @@ export class PDFLayout extends PDFBase {
     return this;
   }
 
-  // ── Table ─────────────────────────────────────────────────────────────────
+  // ── Table ──────────────────────────────────────────────────────────────────
 
   /**
    * Render a table at the current cursor, auto-breaking across pages when
@@ -100,7 +100,7 @@ export class PDFLayout extends PDFBase {
     const rowH = opts.rowHeight ?? Math.ceil(fontSize * 1.4 + cellPad * 2);
     const headerH = (opts.headers?.length ?? 0) > 0 ? rowH : 0;
 
-    // Clone rows so we can splice without mutating the caller's data
+    // Clone rows so we can splice without mutating the caller's data.
     const remaining = [...opts.rows];
     let firstChunk = true;
 
@@ -128,7 +128,7 @@ export class PDFLayout extends PDFBase {
     return this;
   }
 
-  // ── Image ─────────────────────────────────────────────────────────────────
+  // ── Image ──────────────────────────────────────────────────────────────────
 
   /**
    * Image at the current cursor position.
@@ -151,7 +151,7 @@ export class PDFLayout extends PDFBase {
     return this;
   }
 
-  // ── List ──────────────────────────────────────────────────────────────────
+  // ── List ───────────────────────────────────────────────────────────────────
 
   /**
    * Bullet or numbered list, page-break aware.
@@ -189,25 +189,25 @@ export class PDFLayout extends PDFBase {
 
       this._reserve(h);
 
-      // Prefix (bullet or number) at left margin
+      // Prefix (bullet or number) at left margin.
       const prefixEl = new TextElement(prefix, x, this._cursorY, size);
       this._styleText(prefixEl, color, opts?.font);
       this._current.push(prefixEl.build());
 
-      // Item text, indented and wrapped
+      // Item text, indented and wrapped.
       const textEl = new TextElement(content, x + indent, this._cursorY, size)
         .maxWidth(textW);
       this._styleText(textEl, color, opts?.font);
       this._current.push(...textEl.buildAll(lh));
 
-      // Small gap between items; standard gap after the last one
+      // Small gap between items; standard gap after the last one.
       this._cursorY += h + (isLast ? this._gap : 4);
     }
 
     return this;
   }
 
-  // ── Code block ────────────────────────────────────────────────────────────
+  // ── Code block ─────────────────────────────────────────────────────────────
 
   /**
    * Monospaced code block with a background fill.
@@ -242,11 +242,12 @@ export class PDFLayout extends PDFBase {
 
     const y = this._cursorY;
 
-    // Background fill
+    // Background fill.
     this._current.push(new RectElement(x, y, cw, blockH).fill(bg).build());
 
     // One text element per line — no wrapping, monospace font
-    // y + pad = visual top of text; add cap-height offset (≈0.72 em) for baseline
+    // `y + pad` is the visual top of the text; add the cap-height offset (≈0.72 em)
+    // to get the baseline.
     const baselineOffset = size * 0.72;
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].length === 0) continue; // blank lines still count toward height
@@ -264,7 +265,7 @@ export class PDFLayout extends PDFBase {
     return this;
   }
 
-  // ── Callout ───────────────────────────────────────────────────────────────
+  // ── Callout ────────────────────────────────────────────────────────────────
 
   /**
    * Callout / alert box with a colored left accent bar.
@@ -307,9 +308,9 @@ export class PDFLayout extends PDFBase {
     this._reserve(totalH);
     const y = this._cursorY;
 
-    // Background
+    // Background.
     this._current.push(new RectElement(x, y, cw, totalH).fill(scheme.bg).build());
-    // Left accent bar
+    // Left accent bar.
     this._current.push(new RectElement(x, y, 4, totalH).fill(scheme.accent).build());
 
     // Title (bold)
@@ -318,7 +319,7 @@ export class PDFLayout extends PDFBase {
       .bold();
     this._current.push(...titleEl.buildAll(lh));
 
-    // Message
+    // Message.
     const msgEl = new TextElement(message, x + pad + 4, y + pad + titleH + 4, size)
       .maxWidth(innerW);
     this._current.push(...msgEl.buildAll(lh));
@@ -327,7 +328,7 @@ export class PDFLayout extends PDFBase {
     return this;
   }
 
-  // ── Private helpers ───────────────────────────────────────────────────────
+  // ── Private helpers ────────────────────────────────────────────────────────
 
   /** Resolve an explicit color against the PDF's theme for the given role. */
   private _themedColor(

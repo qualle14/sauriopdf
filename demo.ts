@@ -10,7 +10,7 @@ await loadLiberationSans("fonts/liberation-fonts-ttf-2.1.5");
 
 const pdf = new PDF({ title: "SaurioPDF Demo", author: "SaurioPDF" });
 
-// ─── Header (repeats on every page) ───────────────────────────────────────────
+// ─── Header (repeats on every page) ──────────────────────────────────────────
 
 pdf.header(36, (ctx) => {
   ctx.add(rect(0, 0, ctx.width, ctx.height).fill("#1a1a2e"));
@@ -29,7 +29,7 @@ pdf.header(36, (ctx) => {
   );
 });
 
-// ─── Footer (with page numbers) ────────────────────────────────────────────────
+// ─── Footer (with page numbers) ──────────────────────────────────────────────
 
 pdf.footer(24, (ctx) => {
   ctx.add(
@@ -42,7 +42,7 @@ pdf.footer(24, (ctx) => {
   );
 });
 
-// ─── Cover page ────────────────────────────────────────────────────────────────
+// ─── Cover page ──────────────────────────────────────────────────────────────
 
 pdf
   .h1("SaurioPDF Demo")
@@ -54,7 +54,7 @@ pdf
   .spacer(16)
   .hr()
   .spacer(16)
-  // Long paragraph — tests real text wrapping
+  // Long paragraph — tests real text wrapping.
   .h2("Text Wrapping")
   .spacer(4)
   .p(
@@ -65,7 +65,7 @@ pdf
       "offsets — is computed in TypeScript before the JSON payload reaches Rust.",
   )
   .spacer(8)
-  // Center and right aligned text
+  // Center and right aligned text.
   .h3("Alignment")
   .spacer(4)
   .p("This line is centered.", { align: "Center", color: "steelblue" })
@@ -95,12 +95,12 @@ pdf
     ],
     striped: true,
     headerBg: "#1a1a2e",
-    // no widths: auto-computed from content
+    // No widths: auto-computed from content.
   })
   .spacer(16)
   .hr()
   .spacer(16)
-  // Table — manual widths for comparison
+  // Table — manual widths for comparison.
   .h2("Table — manual column widths")
   .spacer(4)
   .table({
@@ -118,7 +118,7 @@ pdf
   .spacer(16)
   .hr()
   .spacer(16)
-  // Sections
+  // Sections.
   .h2("Sections")
   .spacer(4);
 
@@ -145,11 +145,11 @@ pdf
   .spacer(16)
   .hr()
   .spacer(16)
-  // Multi-page — force page break
+  // Multi-page — force page break.
   .h2("Multi-page overflow")
   .spacer(4);
 
-// Add many paragraphs to force page breaks
+// Add many paragraphs to force page breaks.
 for (let i = 1; i <= 12; i++) {
   pdf.p(
     `Paragraph ${i}: The quick brown fox jumps over the lazy dog. ` +
@@ -158,7 +158,7 @@ for (let i = 1; i <= 12; i++) {
   ).spacer(4);
 }
 
-// Second page content
+// Second page content.
 pdf
   .newPage()
   .h2("Second page — CSS Colors")

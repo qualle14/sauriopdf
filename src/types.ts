@@ -3,9 +3,9 @@
  * All user-facing types live here — nothing internal leaks out.
  */
 
-// ─── Internal (not exported from mod.ts) ──────────────────────────────────────
+// ─── Internal (not exported from mod.ts) ─────────────────────────────────────
 
-/** Internal RGBA color representation used between modules */
+/** Internal RGBA color representation used between modules. */
 export interface RGBA {
   r: number;
   g: number;
@@ -13,7 +13,7 @@ export interface RGBA {
   a: number;
 }
 
-/** Internal margin structure */
+/** Internal margin structure. */
 export interface MarginSpec {
   top: number;
   right: number;
@@ -21,15 +21,15 @@ export interface MarginSpec {
   left: number;
 }
 
-// ─── Raw element protocol types (mirror of Rust ContentElement) ───────────────
+// ─── Raw element protocol types (mirror of Rust ContentElement) ──────────────
 
-/** Shared point type used in raw elements */
+/** Shared point type used in raw elements. */
 export interface RawPoint {
   x: number;
   y: number;
 }
 
-/** Shared rect type used in raw elements */
+/** Shared rect type used in raw elements. */
 export interface RawRect {
   x: number;
   y: number;
@@ -37,7 +37,7 @@ export interface RawRect {
   height: number;
 }
 
-/** Shape sub-variants */
+/** Shape sub-variants. */
 export type RawShapeVariant =
   | {
     Rectangle: {
@@ -115,7 +115,7 @@ export type RawElement =
     };
   };
 
-// ─── Public ───────────────────────────────────────────────────────────────────
+// ─── Public ──────────────────────────────────────────────────────────────────
 
 /**
  * Flexible color input. Accepts:
@@ -131,7 +131,7 @@ export type ColorInput =
 
 export type Align = "Left" | "Center" | "Right" | "Justify";
 
-/** Anything that can be placed on a PDF page */
+/** Anything that can be placed on a PDF page. */
 export interface Buildable {
   build(): RawElement;
 }
@@ -159,9 +159,9 @@ export interface TextStyle {
 }
 
 export interface TableOptions {
-  /** Column header labels */
+  /** Column header labels. */
   headers?: string[];
-  /** Data rows — each row is an array of cell strings */
+  /** Data rows — each row is an array of cell strings. */
   rows: string[][];
   /**
    * Column widths. Values ≤ 1 are fractions of content width.
@@ -174,7 +174,7 @@ export interface TableOptions {
    * @example ["Left", "Center", "Right"]
    */
   columnAligns?: Align[];
-  /** Alternate row backgrounds */
+  /** Alternate row backgrounds. */
   striped?: boolean;
   /** Draw grid borders (default: true) */
   borders?: boolean;
@@ -182,7 +182,7 @@ export interface TableOptions {
   /** Font family for all cell text. Must already be embedded or registered via loadFont(). */
   font?: string;
   cellPadding?: number;
-  /** Override auto-calculated row height */
+  /** Override auto-calculated row height. */
   rowHeight?: number;
   headerBg?: ColorInput;
   headerColor?: ColorInput;
@@ -192,10 +192,10 @@ export interface TableOptions {
   textColor?: ColorInput;
 }
 
-/** PDF/A conformance level */
+/** PDF/A conformance level. */
 export type PdfAMode = "1a" | "1b" | "2a" | "2b" | "2u" | "3a" | "3b" | "3u";
 
-/** Padding on all four sides */
+/** Padding on all four sides. */
 export interface PaddingSpec {
   top: number;
   right: number;
@@ -211,10 +211,10 @@ export interface SectionOptions {
   radius?: number;
 }
 
-/** Stroke line-cap style */
+/** Stroke line-cap style. */
 export type LineCap = "Butt" | "Round" | "Square";
 
-/** Stroke line-join style */
+/** Stroke line-join style. */
 export type LineJoin = "Miter" | "Round" | "Bevel";
 
 export interface PDFOptions {
@@ -230,7 +230,7 @@ export interface PDFOptions {
   customSize?: [number, number];
   orientation?: "Portrait" | "Landscape";
   margin?: number | MarginSpec;
-  /** PDF/A conformance level — embeds ICC profile and enforces spec */
+  /** PDF/A conformance level — embeds ICC profile and enforces spec. */
   pdfa?: PdfAMode;
   /** Default spacing added after each layout element (default: 8) */
   gap?: number;
@@ -248,19 +248,19 @@ export interface PDFOptions {
 
 /** Default colors applied by layout methods when no explicit `color` is given. */
 export interface PDFTheme {
-  /** Default color for h1–h4 */
+  /** Default color for h1–h4. */
   heading?: ColorInput;
   /** Default color for p(), list(), and code() */
   text?: ColorInput;
 }
 
-/** Context passed to pdf.header() and pdf.footer() callbacks */
+/** Context passed to pdf.header() and pdf.footer() callbacks. */
 export interface HFContext {
   /** Current page number (1-indexed) */
   pageNum: number;
-  /** Total number of pages in the document */
+  /** Total number of pages in the document. */
   totalPages: number;
-  /** Full page width in points */
+  /** Full page width in points. */
   width: number;
   /** Band height in points (as passed to header/footer) */
   height: number;
@@ -268,7 +268,7 @@ export interface HFContext {
   add(...items: (Buildable | RawElement | Array<Buildable | RawElement>)[]): void;
 }
 
-/** Pixel dimensions of an image */
+/** Pixel dimensions of an image. */
 export interface ImageDimensions {
   width: number;
   height: number;

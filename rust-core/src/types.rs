@@ -1,9 +1,11 @@
+//! Value types shared across the crate — page sizes, colors, geometry, margins.
+
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-// ─── Page & text enums ────────────────────────────────────────────────────────
+// ─── Page & text enums ───────────────────────────────────────────────────────
 
-/// Page size presets
+/// Page size presets.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum PageSize {
@@ -16,7 +18,7 @@ pub enum PageSize {
     Custom,
 }
 
-/// Page orientation
+/// Page orientation.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum Orientation {
@@ -24,7 +26,7 @@ pub enum Orientation {
     Landscape,
 }
 
-/// Text alignment
+/// Text alignment.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum TextAlign {
@@ -34,7 +36,7 @@ pub enum TextAlign {
     Justify,
 }
 
-/// Font weight
+/// Font weight.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum FontWeight {
@@ -49,7 +51,7 @@ pub enum FontWeight {
     Black,
 }
 
-/// Font style
+/// Font style.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum FontStyle {
@@ -58,7 +60,7 @@ pub enum FontStyle {
     Oblique,
 }
 
-// ─── Color ────────────────────────────────────────────────────────────────────
+// ─── Color ───────────────────────────────────────────────────────────────────
 
 /// Color representation (RGB)
 #[wasm_bindgen]
@@ -102,20 +104,20 @@ impl Color {
         Ok(Color { r, g, b, a })
     }
 
-    /// Black color
+    /// Black color.
     pub fn black() -> Color {
         Color { r: 0, g: 0, b: 0, a: 1.0 }
     }
 
-    /// White color
+    /// White color.
     pub fn white() -> Color {
         Color { r: 255, g: 255, b: 255, a: 1.0 }
     }
 }
 
-// ─── Geometry ─────────────────────────────────────────────────────────────────
+// ─── Geometry ────────────────────────────────────────────────────────────────
 
-/// Point/Position in 2D space
+/// Point/Position in 2D space.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Point {
@@ -131,7 +133,7 @@ impl Point {
     }
 }
 
-/// Rectangle/Size
+/// Rectangle/Size.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Rect {
@@ -149,7 +151,7 @@ impl Rect {
     }
 }
 
-/// Page dimensions
+/// Page dimensions.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PageDimensions {
     pub width: f32,
@@ -181,9 +183,9 @@ impl PageDimensions {
     }
 }
 
-// ─── Margin ───────────────────────────────────────────────────────────────────
+// ─── Margin ──────────────────────────────────────────────────────────────────
 
-/// Margin specification
+/// Margin specification.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Margin {
@@ -200,7 +202,7 @@ impl Margin {
         Self { top, right, bottom, left }
     }
 
-    /// Create uniform margin
+    /// Create uniform margin.
     pub fn uniform(value: f32) -> Self {
         Self {
             top: value,
@@ -210,7 +212,7 @@ impl Margin {
         }
     }
 
-    /// Create symmetric margin
+    /// Create symmetric margin.
     pub fn symmetric(vertical: f32, horizontal: f32) -> Self {
         Self {
             top: vertical,

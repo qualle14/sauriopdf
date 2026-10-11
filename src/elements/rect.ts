@@ -1,7 +1,11 @@
+/**
+ * Rectangle builder — filled and/or stroked, with optional rounded corners.
+ */
+
 import { parseColor } from "../colors.ts";
 import type { Buildable, ColorInput, RawElement, RGBA } from "../types.ts";
 
-// ─── Builder ────────────────────────────────────────────────────────────────────
+// ─── Builder ─────────────────────────────────────────────────────────────────
 
 export class RectElement implements Buildable {
   private _fill: RGBA | null = null;
@@ -43,7 +47,7 @@ export class RectElement implements Buildable {
     this._radius = r;
     return this;
   }
-  /** Rounded corners — defaults to 8pt radius */
+  /** Rounded corners — defaults to 8pt radius. */
   round(r = 8): this {
     return this.radius(r);
   }
@@ -65,7 +69,7 @@ export class RectElement implements Buildable {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-/** Create a rectangle */
+/** Create a rectangle. */
 export function rect(
   x: number,
   y: number,

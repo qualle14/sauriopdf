@@ -5,10 +5,10 @@
 
 import type { ColorInput, RGBA } from "./types.ts";
 
-// ─── CSS named colors ───────────────────────────────────────────────────────────
+// ─── CSS named colors ────────────────────────────────────────────────────────
 
 export const CSS_COLORS: Record<string, string> = {
-  // Basics
+  // Basics.
   black: "#000000",
   white: "#ffffff",
   red: "#ff0000",
@@ -28,7 +28,7 @@ export const CSS_COLORS: Record<string, string> = {
   navy: "#000080",
   aqua: "#00ffff",
   fuchsia: "#ff00ff",
-  // Extended
+  // Extended.
   orange: "#ffa500",
   pink: "#ffc0cb",
   gold: "#ffd700",
@@ -127,7 +127,7 @@ export const CSS_COLORS: Record<string, string> = {
   transparent: "#00000000",
 };
 
-// ─── Parser ─────────────────────────────────────────────────────────────────────
+// ─── Parser ──────────────────────────────────────────────────────────────────
 
 export function parseColor(c: ColorInput): RGBA {
   if (typeof c === "string") {
