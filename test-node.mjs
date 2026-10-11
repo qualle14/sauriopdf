@@ -1,29 +1,33 @@
-// Prueba Node.js — init + imagen + PDF
+/**
+ * Node.js smoke test — init + image + PDF.
+ * Run: npm run build:ts && node test-node.mjs
+ */
+
 import { init, PDF } from "./dist/mod.js";
 import { writeFileSync } from "node:fs";
 
-console.log("Iniciando WASM en Node.js...");
+console.log("Initializing WASM in Node.js...");
 await init();
-console.log("WASM listo.");
+console.log("WASM ready.");
 
-// Descargar imagen
+// Download an image.
 const resp = await fetch("https://www.gstatic.com/webp/gallery/1.jpg");
 const imgBytes = new Uint8Array(await resp.arrayBuffer());
-console.log(`Imagen cargada: ${(imgBytes.length / 1024).toFixed(1)} KB`);
+console.log(`Image loaded: ${(imgBytes.length / 1024).toFixed(1)} KB`);
 
-const pdf = new PDF({ title: "Prueba Node.js" });
+const pdf = new PDF({ title: "Node.js test" });
 
 pdf
-  .h1("Generado desde Node.js")
+  .h1("Generated from Node.js")
   .spacer(8)
-  .p("Si ves esto, SaurioPDF funciona en Node.js con WASM cargado por readFileSync.", {
+  .p("If you can see this, SaurioPDF works in Node.js with WASM loaded via readFileSync.", {
     color: "slategray",
   })
   .spacer(16)
   .img(imgBytes, { width: 400, height: 265 })
   .spacer(12)
   .table({
-    headers: ["Runtime", "Estado", "WASM"],
+    headers: ["Runtime", "Status", "WASM"],
     rows: [
       ["Deno", "✓ OK", "fetch(URL)"],
       ["Node.js", "✓ OK", "readFileSync"],
@@ -35,4 +39,4 @@ pdf
 
 const bytes = await pdf.generate();
 writeFileSync("test-node-output.pdf", bytes);
-console.log(`✓ test-node-output.pdf generado (${(bytes.length / 1024).toFixed(1)} KB)`);
+console.log(`✓ test-node-output.pdf generated (${(bytes.length / 1024).toFixed(1)} KB)`);
