@@ -1,25 +1,31 @@
 # ── Rust ──────────────────────────────────────────────────────────────────────
-rust-core/target/
-rust-core/pkg/
+core/target/
 **/*.rs.bk
-# Cargo.lock is omitted for libraries (users pin their own)
+# core/Cargo.lock is committed: the published WASM is built from it.
 
-# ── npm / Node ────────────────────────────────────────────────────────────────
+# ── Node, Bun, Deno ───────────────────────────────────────────────────────────
 node_modules/
 dist/
-package-lock.json
-
-# ── Deno ──────────────────────────────────────────────────────────────────────
-# deno.lock is committed — ensures reproducible CI builds
+*.tgz
+# package-lock.json is committed: CI installs with `npm ci`. npm is the one
+# package manager here, so other lockfiles are strays.
+bun.lock
+bun.lockb
+deno.lock
+.wrangler/
 
 # ── Generated output ──────────────────────────────────────────────────────────
 *.pdf
+*.cpuprofile
+*.heapprofile
+coverage/
 
 # ── OS ────────────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# ── IDE / local tooling ───────────────────────────────────────────────────────
+# ── Editors and local tooling ─────────────────────────────────────────────────
 .idea/
 .vscode/
 .claude/
