@@ -1,42 +1,41 @@
+# Publishes to npm when a v* tag is pushed, once CI passes. npm's Trusted
+# Publishing (set up on npmjs.com) names this file, so renaming it breaks
+# publishing until the setting there is updated too.
 name: Publish to npm
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
-  id-token: write # required for npm's OIDC trusted publishing (no token needed)
   contents: read
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing (OIDC): no token is stored anywhere.
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: denoland/setup-deno@v2
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          deno-version: v2.x
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          # Node 26 ships npm 11, and Trusted Publishing needs npm 11.5.1 or newer.
+          node-version: 26
           registry-url: https://registry.npmjs.org
-
-      # Trusted publishing requires npm >= 11.5.1; setup-node's bundled npm may be older.
-      - name: Update npm for trusted publishing support
-        run: npm install -g npm@latest
-
-      - name: Install dev dependencies
-        run: npm install --ignore-scripts
-
-      - name: Run tests
-        run: deno test --allow-read --allow-write main_test.ts pool_test.ts
-
-      - name: Build TypeScript + copy WASM + copy fonts
-        run: npm run build:ts
-
-      - name: Publish to npm
-        run: npm publish --access public --ignore-scripts
+          # No dependency cache in a release job: a poisoned cache could ship.
+          package-manager-cache: false
+      - name: Check that the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build
+      - run: npm publish --access public --ignore-scripts

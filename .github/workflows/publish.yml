@@ -1,31 +1,41 @@
+# Publishes to JSR when a v* tag is pushed, once CI passes. JSR trusts the
+# repository linked in the package settings on jsr.io, not this file's name.
 name: Publish to JSR
 
 on:
   push:
-    tags:
-      - "v*" # triggers on: git tag v0.2.0 && git push --tags
+    tags: ["v*"]
+
+permissions:
+  contents: read
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # required for JSR's OIDC auth (no token needed)
-
+      id-token: write # JSR authenticates the workflow with OIDC: no token.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          # No dependency cache in a release job: a poisoned cache could ship.
+          package-manager-cache: false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-
-      - name: Install npm dev dependencies (needed for @types/node)
-        run: npm install --ignore-scripts
-
-      - name: Verify types
-        run: deno check mod.ts pool.ts src/worker-entry.ts
-
-      - name: Run tests
-        run: deno test --allow-read --allow-write main_test.ts pool_test.ts
-
-      - name: Publish to JSR
-        run: deno publish
+      - name: Check that the tag matches jsr.json
+        run: |
+          version=$(node -p "require('./jsr.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match jsr.json version ${version}"
+            exit 1
+          fi
+      # The same install the CI package check publishes from (dry run).
+      - run: npm ci
+      - run: deno publish
