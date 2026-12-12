@@ -1,575 +1,319 @@
 /* @ts-self-types="./sauriopdf_core.d.ts" */
 
 /**
- * Color representation (RGB)
+ * A document being drawn, one call per image or page, so JavaScript can
+ * return to the event loop between them. A call is short for ordinary pages,
+ * but a page with tens of thousands of elements or a large PNG (decoded in
+ * `addImage`) can block for tens to hundreds of milliseconds; the worker pool
+ * keeps those off the main thread.
  */
-export class Color {
-    static __wrap(ptr) {
-        ptr = ptr >>> 0;
-        const obj = Object.create(Color.prototype);
-        obj.__wbg_ptr = ptr;
-        ColorFinalization.register(obj, obj.__wbg_ptr, obj);
-        return obj;
-    }
+export class PdfSession {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
-        ColorFinalization.unregister(this);
+        PdfSessionFinalization.unregister(this);
         return ptr;
     }
     free() {
         const ptr = this.__destroy_into_raw();
-        wasm.__wbg_color_free(ptr, 0);
+        __wbg_call_guard();
+        wasm.__wbg_pdfsession_free(ptr, 0);
+
     }
     /**
-     * Black color.
-     * @returns {Color}
+     * Store an image; returns the index `Element::Image` refers to it by.
+     * @param {Uint8Array | number[]} bytes
+     * @returns {number}
      */
-    static black() {
-        const ret = wasm.color_black();
-        return Color.__wrap(ret);
-    }
-    /**
-     * Create color from hex string (e.g., "#FF5733")
-     * @param {string} hex
-     * @returns {Color}
-     */
-    static from_hex(hex) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(hex, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
-            const len0 = WASM_VECTOR_LEN;
-            wasm.color_from_hex(retptr, ptr0, len0);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return Color.__wrap(r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
+    addImage(bytes) {
+        if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+            throw new Error('Invalid stale object from previous Wasm instance');
         }
-    }
-    /**
-     * @param {number} r
-     * @param {number} g
-     * @param {number} b
-     * @param {number} a
-     */
-    constructor(r, g, b, a) {
-        const ret = wasm.color_new(r, g, b, a);
-        this.__wbg_ptr = ret >>> 0;
-        ColorFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * White color.
-     * @returns {Color}
-     */
-    static white() {
-        const ret = wasm.color_white();
-        return Color.__wrap(ret);
-    }
-    /**
-     * @returns {number}
-     */
-    get a() {
-        const ret = wasm.__wbg_get_color_a(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get b() {
-        const ret = wasm.__wbg_get_color_b(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get g() {
-        const ret = wasm.__wbg_get_color_g(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get r() {
-        const ret = wasm.__wbg_get_color_r(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @param {number} arg0
-     */
-    set a(arg0) {
-        wasm.__wbg_set_color_a(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set b(arg0) {
-        wasm.__wbg_set_color_b(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set g(arg0) {
-        wasm.__wbg_set_color_g(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set r(arg0) {
-        wasm.__wbg_set_color_r(this.__wbg_ptr, arg0);
-    }
-}
-if (Symbol.dispose) Color.prototype[Symbol.dispose] = Color.prototype.free;
-
-/**
- * Font style.
- * @enum {0 | 1 | 2}
- */
-export const FontStyle = Object.freeze({
-    Normal: 0, "0": "Normal",
-    Italic: 1, "1": "Italic",
-    Oblique: 2, "2": "Oblique",
-});
-
-/**
- * Font weight.
- * @enum {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}
- */
-export const FontWeight = Object.freeze({
-    Thin: 0, "0": "Thin",
-    ExtraLight: 1, "1": "ExtraLight",
-    Light: 2, "2": "Light",
-    Normal: 3, "3": "Normal",
-    Medium: 4, "4": "Medium",
-    SemiBold: 5, "5": "SemiBold",
-    Bold: 6, "6": "Bold",
-    ExtraBold: 7, "7": "ExtraBold",
-    Black: 8, "8": "Black",
-});
-
-/**
- * Margin specification.
- */
-export class Margin {
-    static __wrap(ptr) {
-        ptr = ptr >>> 0;
-        const obj = Object.create(Margin.prototype);
-        obj.__wbg_ptr = ptr;
-        MarginFinalization.register(obj, obj.__wbg_ptr, obj);
-        return obj;
-    }
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MarginFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_margin_free(ptr, 0);
-    }
-    /**
-     * @returns {number}
-     */
-    get bottom() {
-        const ret = wasm.__wbg_get_margin_bottom(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get left() {
-        const ret = wasm.__wbg_get_margin_left(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get right() {
-        const ret = wasm.__wbg_get_margin_right(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get top() {
-        const ret = wasm.__wbg_get_color_a(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @param {number} top
-     * @param {number} right
-     * @param {number} bottom
-     * @param {number} left
-     */
-    constructor(top, right, bottom, left) {
-        const ret = wasm.margin_new(top, right, bottom, left);
-        this.__wbg_ptr = ret >>> 0;
-        MarginFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * Create symmetric margin.
-     * @param {number} vertical
-     * @param {number} horizontal
-     * @returns {Margin}
-     */
-    static symmetric(vertical, horizontal) {
-        const ret = wasm.margin_symmetric(vertical, horizontal);
-        return Margin.__wrap(ret);
-    }
-    /**
-     * Create uniform margin.
-     * @param {number} value
-     * @returns {Margin}
-     */
-    static uniform(value) {
-        const ret = wasm.margin_uniform(value);
-        return Margin.__wrap(ret);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set bottom(arg0) {
-        wasm.__wbg_set_margin_bottom(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set left(arg0) {
-        wasm.__wbg_set_margin_left(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set right(arg0) {
-        wasm.__wbg_set_margin_right(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set top(arg0) {
-        wasm.__wbg_set_color_a(this.__wbg_ptr, arg0);
-    }
-}
-if (Symbol.dispose) Margin.prototype[Symbol.dispose] = Margin.prototype.free;
-
-/**
- * Page orientation.
- * @enum {0 | 1}
- */
-export const Orientation = Object.freeze({
-    Portrait: 0, "0": "Portrait",
-    Landscape: 1, "1": "Landscape",
-});
-
-/**
- * Page size presets.
- * @enum {0 | 1 | 2 | 3 | 4 | 5 | 6}
- */
-export const PageSize = Object.freeze({
-    A4: 0, "0": "A4",
-    A3: 1, "1": "A3",
-    A5: 2, "2": "A5",
-    Letter: 3, "3": "Letter",
-    Legal: 4, "4": "Legal",
-    Tabloid: 5, "5": "Tabloid",
-    Custom: 6, "6": "Custom",
-});
-
-/**
- * Point/Position in 2D space.
- */
-export class Point {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        PointFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_point_free(ptr, 0);
-    }
-    /**
-     * @returns {number}
-     */
-    get x() {
-        const ret = wasm.__wbg_get_color_a(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get y() {
-        const ret = wasm.__wbg_get_margin_right(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @param {number} x
-     * @param {number} y
-     */
-    constructor(x, y) {
-        const ret = wasm.point_new(x, y);
-        this.__wbg_ptr = ret >>> 0;
-        PointFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {number} arg0
-     */
-    set x(arg0) {
-        wasm.__wbg_set_color_a(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set y(arg0) {
-        wasm.__wbg_set_margin_right(this.__wbg_ptr, arg0);
-    }
-}
-if (Symbol.dispose) Point.prototype[Symbol.dispose] = Point.prototype.free;
-
-/**
- * Rectangle/Size.
- */
-export class Rect {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        RectFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_rect_free(ptr, 0);
-    }
-    /**
-     * @returns {number}
-     */
-    get height() {
-        const ret = wasm.__wbg_get_margin_left(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get width() {
-        const ret = wasm.__wbg_get_margin_bottom(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get x() {
-        const ret = wasm.__wbg_get_color_a(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    get y() {
-        const ret = wasm.__wbg_get_margin_right(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @param {number} x
-     * @param {number} y
-     * @param {number} width
-     * @param {number} height
-     */
-    constructor(x, y, width, height) {
-        const ret = wasm.margin_new(x, y, width, height);
-        this.__wbg_ptr = ret >>> 0;
-        RectFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {number} arg0
-     */
-    set height(arg0) {
-        wasm.__wbg_set_margin_left(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set width(arg0) {
-        wasm.__wbg_set_margin_bottom(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set x(arg0) {
-        wasm.__wbg_set_color_a(this.__wbg_ptr, arg0);
-    }
-    /**
-     * @param {number} arg0
-     */
-    set y(arg0) {
-        wasm.__wbg_set_margin_right(this.__wbg_ptr, arg0);
-    }
-}
-if (Symbol.dispose) Rect.prototype[Symbol.dispose] = Rect.prototype.free;
-
-/**
- * Text alignment.
- * @enum {0 | 1 | 2 | 3}
- */
-export const TextAlign = Object.freeze({
-    Left: 0, "0": "Left",
-    Center: 1, "1": "Center",
-    Right: 2, "2": "Right",
-    Justify: 3, "3": "Justify",
-});
-
-/**
- * Generate PDF from JSON document structure
- *
- * This is the main entry point for TypeScript to generate PDFs.
- * It receives a JSON string representing the document and returns PDF bytes.
- * @param {string} document_json
- * @returns {Uint8Array}
- */
-export function generatePdf(document_json) {
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(document_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.generatePdf(retptr, ptr0, len0);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-        if (r3) {
-            throw takeObject(r2);
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.pdfsession_addImage(this.__wbg_ptr, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
         }
-        var v2 = getArrayU8FromWasm0(r0, r1).slice();
-        wasm.__wbindgen_export(r0, r1 * 1, 1);
-        return v2;
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
+        return ret[0] >>> 0;
+    }
+    /**
+     * Draw one page from its JSON.
+     * @param {string} page_json
+     */
+    addPage(page_json) {
+        if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+            throw new Error('Invalid stale object from previous Wasm instance');
+        }
+        const ptr0 = passStringToWasm0(page_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.pdfsession_addPage(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * Serialize the document and return its bytes.
+     * @returns {Uint8Array<ArrayBuffer>}
+     */
+    finish() {
+        if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+            throw new Error('Invalid stale object from previous Wasm instance');
+        }
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.pdfsession_finish(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {string} config_json
+     */
+    constructor(config_json) {
+        const ptr0 = passStringToWasm0(config_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.pdfsession_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        Object.defineProperty(this, '__wbg_inst', { value: __wbg_instance_id, writable: true });
+        PdfSessionFinalization.register(this, { ptr: ret[0], instance: __wbg_instance_id }, this);
+        return this;
     }
 }
+if (Symbol.dispose) PdfSession.prototype[Symbol.dispose] = PdfSession.prototype.free;
 
-/**
- * Initialize the library (sets up panic hooks for better error messages in WASM)
- */
-export function initialize() {
-    wasm.initialize();
+function __wbg_reset_state () {
+    __wbg_instance_id++;
+    cachedDataViewMemory0 = null;
+    cachedFloat32ArrayMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    if (typeof numBytesDecoded !== 'undefined') numBytesDecoded = 0;
+    if (typeof WASM_VECTOR_LEN !== 'undefined') WASM_VECTOR_LEN = 0;
+    __wbg_reinit_scheduled = false;
+    wasmInstance = new WebAssembly.Instance(wasmModule, __wbg_get_imports());
+    wasm = wasmInstance.exports;
+    wasm.__wbindgen_start();
 }
 
 /**
- * Real per-character advance widths for `text` in `font_family` at `font_size`,
- * read from that font's own metrics tables — used by the TypeScript layout
- * engine for text wrapping and alignment instead of an average-width guess.
- * Sees the same embedded + custom-registered fonts as `generatePdf`.
- * @param {string} font_family
+ * The width in ems of the space between two words drawn in one string, for
+ * each `\n`-separated line of `pairs` (two words, one space between them).
+ * @param {string} family
+ * @param {boolean} bold
+ * @param {boolean} italic
+ * @param {string} pairs
+ * @returns {Float32Array<ArrayBuffer>}
+ */
+export function measureGaps(family, bold, italic, pairs) {
+    const val3 = +bold;
+    const val4 = +italic;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(family, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(pairs, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.measureGaps(ptr0, len0, val3, val4, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
+}
+
+/**
+ * For each `\n`-separated line of `texts`, three numbers: its width in ems
+ * (kerning and ligatures included, exactly as it will be drawn) and the ids
+ * of the glyphs it begins and ends with, -1 when it has none.
+ * @param {string} family
+ * @param {boolean} bold
+ * @param {boolean} italic
+ * @param {string} texts
+ * @returns {Float32Array<ArrayBuffer>}
+ */
+export function measureShaped(family, bold, italic, texts) {
+    const val3 = +bold;
+    const val4 = +italic;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(family, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(texts, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.measureShaped(ptr0, len0, val3, val4, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
+}
+
+/**
+ * Advance widths in ems, one per UTF-16 code unit of `text`, each character
+ * on its own. For breaking inside a word; whole words use `measureShaped`.
+ * @param {string} family
  * @param {boolean} bold
  * @param {boolean} italic
  * @param {string} text
- * @param {number} font_size
- * @returns {Float32Array}
+ * @returns {Float32Array<ArrayBuffer>}
  */
-export function measureChars(font_family, bold, italic, text, font_size) {
+export function measureText(family, bold, italic, text) {
+    const val3 = +bold;
+    const val4 = +italic;
+    let ptr0, len0, ptr1, len1;
     try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(font_family, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(text, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.measureChars(retptr, ptr0, len0, bold, italic, ptr1, len1, font_size);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-        if (r3) {
-            throw takeObject(r2);
-        }
-        var v3 = getArrayF32FromWasm0(r0, r1).slice();
-        wasm.__wbindgen_export(r0, r1 * 4, 4);
-        return v3;
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
+        ptr0 = passStringToWasm0(family, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.measureText(ptr0, len0, val3, val4, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
+}
+
+/**
+ * Register one variant of a font family in this WASM instance.
+ * @param {string} family
+ * @param {boolean} bold
+ * @param {boolean} italic
+ * @param {Uint8Array | number[]} bytes
+ */
+export function registerFont(family, bold, italic, bytes) {
+    const val3 = +bold;
+    const val4 = +italic;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(family, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.registerFont(ptr0, len0, val3, val4, ptr1, len1);
+    if (ret[1]) {
+        throw takeFromExternrefTable0(ret[0]);
     }
 }
 
 /**
- * Register a custom font (receives font bytes)
- * @param {string} name
- * @param {Uint8Array} font_data
+ * Replace this instance with a fresh one on the next call into the module.
+ *
+ * A panic here aborts (unwinding on WebAssembly still needs a nightly
+ * compiler), and an abort stops mid-call: locks stay taken and memory stays
+ * allocated, so the instance can't be trusted again. TypeScript calls this
+ * after any such trap, then `version()` to make the swap happen at once (see
+ * `src/runtime/wasm.ts` for why). Everything the old instance held is gone
+ * with it, registered fonts included, which TypeScript registers again.
  */
-export function registerFont(name, font_data) {
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArray8ToWasm0(font_data, wasm.__wbindgen_export2);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.registerFont(retptr, ptr0, len0, ptr1, len1);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        if (r1) {
-            throw takeObject(r0);
-        }
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-    }
+export function resetCore() {
+    __wbg_call_guard();
+    wasm.resetCore();
 }
 
 /**
- * Simple test function to verify WASM is working.
- * @returns {string}
+ * Route Rust panics to `console.error`.
  */
-export function testWasm() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        wasm.testWasm(retptr);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred1_0 = r0;
-        deferred1_1 = r1;
-        return getStringFromWasm0(r0, r1);
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export(deferred1_0, deferred1_1, 1);
-    }
+export function start() {
+    __wbg_call_guard();
+    wasm.start();
 }
 
 /**
- * Get library version.
+ * The version of this crate.
  * @returns {string}
  */
 export function version() {
     let deferred1_0;
     let deferred1_1;
     try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        wasm.version(retptr);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred1_0 = r0;
-        deferred1_1 = r1;
-        return getStringFromWasm0(r0, r1);
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.version();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export(deferred1_0, deferred1_1, 1);
+        __wbg_call_guard();
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
 }
 
+/**
+ * `[ascender, descender, capHeight]` in ems.
+ * @param {string} family
+ * @param {boolean} bold
+ * @param {boolean} italic
+ * @returns {Float32Array<ArrayBuffer>}
+ */
+export function verticalMetrics(family, bold, italic) {
+    const val2 = +bold;
+    const val3 = +italic;
+    const ptr0 = passStringToWasm0(family, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.verticalMetrics(ptr0, len0, val2, val3);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg___wbindgen_throw_be289d5034ed271b: function(arg0, arg1) {
+        __wbg___wbindgen_reinit_2fe0d0b9c1cc3c21: function() {
+            __wbg_reinit_scheduled = true;
+        },
+        __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_error_7534b8e9a36f1ab4: function(arg0, arg1) {
+        __wbg_error_757e9472f8410341: function(arg0, arg1) {
             let deferred0_0;
             let deferred0_1;
             try {
@@ -577,58 +321,69 @@ function __wbg_get_imports() {
                 deferred0_1 = arg1;
                 console.error(getStringFromWasm0(arg0, arg1));
             } finally {
-                wasm.__wbindgen_export(deferred0_0, deferred0_1, 1);
+                __wbg_call_guard();
+                wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
             }
         },
-        __wbg_getUTCDate_aad14cab5ce3b408: function(arg0) {
-            const ret = getObject(arg0).getUTCDate();
+        __wbg_getUTCDate_663b90c995fdf8b7: function(arg0) {
+            const ret = arg0.getUTCDate();
             return ret;
         },
-        __wbg_getUTCFullYear_e2ef808de49a659f: function(arg0) {
-            const ret = getObject(arg0).getUTCFullYear();
+        __wbg_getUTCFullYear_a63feba390b3baf5: function(arg0) {
+            const ret = arg0.getUTCFullYear();
             return ret;
         },
-        __wbg_getUTCHours_35ca437eb5eea37f: function(arg0) {
-            const ret = getObject(arg0).getUTCHours();
+        __wbg_getUTCHours_3e5c258e11ac0d90: function(arg0) {
+            const ret = arg0.getUTCHours();
             return ret;
         },
-        __wbg_getUTCMinutes_f7f7e50da0efa786: function(arg0) {
-            const ret = getObject(arg0).getUTCMinutes();
+        __wbg_getUTCMinutes_e309e461528477de: function(arg0) {
+            const ret = arg0.getUTCMinutes();
             return ret;
         },
-        __wbg_getUTCMonth_1225344f80ac9874: function(arg0) {
-            const ret = getObject(arg0).getUTCMonth();
+        __wbg_getUTCMonth_135d8f5aa938eadd: function(arg0) {
+            const ret = arg0.getUTCMonth();
             return ret;
         },
-        __wbg_getUTCSeconds_0974d30103b4f4d9: function(arg0) {
-            const ret = getObject(arg0).getUTCSeconds();
+        __wbg_getUTCSeconds_8eb6d834a30e92cf: function(arg0) {
+            const ret = arg0.getUTCSeconds();
             return ret;
         },
-        __wbg_log_6b5ca2e6124b2808: function(arg0) {
-            console.log(getObject(arg0));
-        },
-        __wbg_new_0_73afc35eb544e539: function() {
+        __wbg_new_0_36d738a0c8cfac43: function() {
             const ret = new Date();
-            return addHeapObject(ret);
+            return ret;
         },
-        __wbg_new_8a6f238a6ece86ea: function() {
+        __wbg_new_787b9fb330d55d78: function(arg0, arg1) {
+            const ret = new Error(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
+        __wbg_new_bb74001155cb8ca8: function() {
             const ret = new Error();
-            return addHeapObject(ret);
+            return ret;
         },
-        __wbg_stack_0ed75d68575b0f3c: function(arg0, arg1) {
-            const ret = getObject(arg1).stack;
-            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+        __wbg_set_2793479888329cb6: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = Reflect.set(arg0, arg1, arg2);
+            return ret;
+        }, arguments); },
+        __wbg_stack_575c4e0918581b9c: function(arg0, arg1) {
+            const ret = arg1.stack;
+            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len1 = WASM_VECTOR_LEN;
-            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
-            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
-        __wbindgen_cast_0000000000000001: function(arg0, arg1) {
+        __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
-            return addHeapObject(ret);
+            return ret;
         },
-        __wbindgen_object_drop_ref: function(arg0) {
-            takeObject(arg0);
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            table.set(0, undefined);
+            table.set(1024, undefined);
+            table.set(1025, null);
+            table.set(1026, true);
+            table.set(1027, false);
         },
     };
     return {
@@ -637,32 +392,25 @@ function __wbg_get_imports() {
     };
 }
 
-const ColorFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_color_free(ptr >>> 0, 1));
-const MarginFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_margin_free(ptr >>> 0, 1));
-const PointFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_point_free(ptr >>> 0, 1));
-const RectFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_rect_free(ptr >>> 0, 1));
-
-function addHeapObject(obj) {
-    if (heap_next === heap.length) heap.push(heap.length + 1);
-    const idx = heap_next;
-    heap_next = heap[idx];
-
-    heap[idx] = obj;
-    return idx;
+function __wbg_call_guard() {
+    if (__wbg_reinit_scheduled) {
+        __wbg_reset_state();
+        return;
+    }
 }
 
-function dropObject(idx) {
-    if (idx < 132) return;
-    heap[idx] = heap_next;
-    heap_next = idx;
+
+let __wbg_instance_id = 0;
+const PdfSessionFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(({ ptr, instance }) => {
+    if (instance === __wbg_instance_id) wasm.__wbg_pdfsession_free(ptr, 1);
+});
+
+function addToExternrefTable0(obj) {
+    const idx = wasm.__externref_table_alloc();
+    wasm.__wbindgen_externrefs.set(idx, obj);
+    return idx;
 }
 
 function getArrayF32FromWasm0(ptr, len) {
@@ -693,7 +441,7 @@ function getFloat32ArrayMemory0() {
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
-    return decodeText(ptr, len);
+    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
 let cachedUint8ArrayMemory0 = null;
@@ -704,12 +452,14 @@ function getUint8ArrayMemory0() {
     return cachedUint8ArrayMemory0;
 }
 
-function getObject(idx) { return heap[idx]; }
-
-let heap = new Array(128).fill(undefined);
-heap.push(undefined, null, true, false);
-
-let heap_next = heap.length;
+function handleError(f, args) {
+    try {
+        return f.apply(this, args);
+    } catch (e) {
+        const idx = addToExternrefTable0(e);
+        wasm.__wbindgen_exn_store(idx);
+    }
+}
 
 function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;
@@ -755,24 +505,26 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 
-function takeObject(idx) {
-    const ret = getObject(idx);
-    dropObject(idx);
-    return ret;
+let __wbg_reinit_scheduled = false;
+
+function takeFromExternrefTable0(idx) {
+    const value = wasm.__wbindgen_externrefs.get(idx);
+    wasm.__externref_table_dealloc(idx);
+    return value;
 }
 
-let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
 let numBytesDecoded = 0;
-function decodeText(ptr, len) {
-    numBytesDecoded += len;
+function decodeText(bytes) {
+    numBytesDecoded += bytes.length;
     if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
-        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
         cachedTextDecoder.decode();
-        numBytesDecoded = len;
+        numBytesDecoded = bytes.length;
     }
-    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+    return cachedTextDecoder.decode(bytes);
 }
 
 const cachedTextEncoder = new TextEncoder();
@@ -790,8 +542,9 @@ if (!('encodeInto' in cachedTextEncoder)) {
 
 let WASM_VECTOR_LEN = 0;
 
-let wasmModule, wasm;
+let wasmModule, wasmInstance, wasm;
 function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
     cachedDataViewMemory0 = null;
@@ -803,11 +556,15 @@ function __wbg_finalize_init(instance, module) {
 
 async function __wbg_load(module, imports) {
     if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
         if (typeof WebAssembly.instantiateStreaming === 'function') {
             try {
                 return await WebAssembly.instantiateStreaming(module, imports);
             } catch (e) {
-                const validResponse = module.ok && expectedResponseType(module.type);
+                const validResponse = expectedResponseType(module.type);
 
                 if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
                     console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
@@ -856,9 +613,17 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
+let __wbg_init_promise;
 async function __wbg_init(module_or_path) {
     if (wasm !== undefined) return wasm;
+    if (__wbg_init_promise === undefined) {
+        __wbg_init_promise = __wbg_init_once(module_or_path);
+        __wbg_init_promise.catch(() => { __wbg_init_promise = undefined; });
+    }
+    return __wbg_init_promise;
+}
 
+async function __wbg_init_once(module_or_path) {
 
     if (module_or_path !== undefined) {
         if (Object.getPrototypeOf(module_or_path) === Object.prototype) {

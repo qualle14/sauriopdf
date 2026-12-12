@@ -1,0 +1,13 @@
+{
+  "name": "@sauriopdf/core",
+  "version": "0.5.0",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pool": "./src/pool/index.ts"
+  },
+  "publish": {
+    "include": ["src/**/*.ts", "wasm/*", "README.md", "LICENSE"],
+    "exclude": ["src/cloudflare.ts", "src/wasm-module.d.ts"]
+  }
+}

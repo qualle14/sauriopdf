@@ -1,54 +1,45 @@
 {
   "name": "sauriopdf",
-  "version": "0.4.0",
-  "description": "High-performance PDF generation for Deno, Node.js, Bun, and browsers — powered by Rust/WASM (Krilla)",
+  "version": "0.5.0",
+  "description": "PDF generation for Node.js, Bun, Deno, Cloudflare Workers and browsers: a cooperative layout engine on a Rust/WASM core",
   "type": "module",
+  "license": "Apache-2.0",
+  "author": "SaurioPDF Contributors",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/qualle14/sauriopdf.git"
   },
+  "keywords": ["pdf", "generator", "layout", "wasm", "krilla", "bun", "deno", "cloudflare-workers"],
+  "engines": { "node": ">=22" },
+  "sideEffects": ["./dist/src/cloudflare.js"],
   "exports": {
     ".": {
-      "import": "./dist/mod.js",
-      "types": "./dist/mod.d.ts"
+      "types": "./dist/src/index.d.ts",
+      "workerd": "./dist/src/cloudflare.js",
+      "default": "./dist/src/index.js"
     },
     "./pool": {
-      "import": "./dist/pool.js",
-      "types": "./dist/pool.d.ts"
-    }
+      "types": "./dist/src/pool/index.d.ts",
+      "default": "./dist/src/pool/index.js"
+    },
+    "./package.json": "./package.json"
   },
-  "main": "./dist/mod.js",
-  "types": "./dist/mod.d.ts",
-  "files": ["dist", "README.md", "llms.txt", "LICENSE"],
+  "files": ["dist"],
   "scripts": {
-    "build:wasm": "cd rust-core && cargo build --target wasm32-unknown-unknown --release && wasm-bindgen target/wasm32-unknown-unknown/release/sauriopdf_core.wasm --out-dir ../wasm --target web",
-    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build:ts": "npm run clean && tsc --project tsconfig.npm.json && node -e \"const fs=require('fs'); fs.cpSync('wasm','dist/wasm',{recursive:true}); fs.cpSync('fonts','dist/fonts',{recursive:true})\"",
-    "build": "npm run build:wasm && npm run build:ts",
-    "prepublishOnly": "npm run build:ts"
+    "build:wasm": "cd core && cargo build --target wasm32-unknown-unknown --release && wasm-bindgen target/wasm32-unknown-unknown/release/sauriopdf_core.wasm --out-dir ../wasm --target web --remove-name-section --remove-producers-section --ts-typed-array-buffers",
+    "build:wasm:testing": "cd core && cargo build --target wasm32-unknown-unknown --release --features testing && wasm-bindgen target/wasm32-unknown-unknown/release/sauriopdf_core.wasm --out-dir ../wasm --target web --remove-name-section --remove-producers-section --ts-typed-array-buffers",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit --project tsconfig.build.json",
+    "lint": "deno lint --rules-exclude=require-yield,require-await,ban-types src test examples",
+    "test": "node --test --test-timeout=30000 --test-concurrency=1 test/*.test.ts",
+    "test:bun": "bun test test",
+    "test:deno": "deno test --allow-read --allow-write --allow-env --allow-net --no-check test",
+    "check:package": "npm run build && publint && attw --pack . --profile esm-only && deno publish --dry-run --allow-dirty"
   },
-  "keywords": [
-    "pdf",
-    "generator",
-    "deno",
-    "bun",
-    "node",
-    "browser",
-    "wasm",
-    "webassembly",
-    "rust",
-    "krilla",
-    "typescript",
-    "fonts",
-    "table",
-    "layout"
-  ],
-  "author": "SaurioPDF Contributors",
-  "license": "Apache-2.0",
-  "engines": { "node": ">=18.0.0" },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "typescript": "^5.7.0"
-  },
-  "publishConfig": { "access": "public" }
+    "@arethetypeswrong/cli": "^0.18.0",
+    "@types/node": "^26.0.0",
+    "publint": "^0.3.0",
+    "typescript": "^7.0.0"
+  }
 }

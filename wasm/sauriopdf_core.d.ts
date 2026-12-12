@@ -2,221 +2,107 @@
 /* eslint-disable */
 
 /**
- * Color representation (RGB)
+ * A document being drawn, one call per image or page, so JavaScript can
+ * return to the event loop between them. A call is short for ordinary pages,
+ * but a page with tens of thousands of elements or a large PNG (decoded in
+ * `addImage`) can block for tens to hundreds of milliseconds; the worker pool
+ * keeps those off the main thread.
  */
-export class Color {
+export class PdfSession {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Black color.
+     * Store an image; returns the index `Element::Image` refers to it by.
      */
-    static black(): Color;
+    addImage(bytes: Uint8Array | number[]): number;
     /**
-     * Create color from hex string (e.g., "#FF5733")
+     * Draw one page from its JSON.
      */
-    static from_hex(hex: string): Color;
-    constructor(r: number, g: number, b: number, a: number);
+    addPage(page_json: string): void;
     /**
-     * White color.
+     * Serialize the document and return its bytes.
      */
-    static white(): Color;
-    a: number;
-    b: number;
-    g: number;
-    r: number;
+    finish(): Uint8Array<ArrayBuffer>;
+    constructor(config_json: string);
 }
 
+declare function __wbg_reset_state(): void;
+
 /**
- * Font style.
+ * The width in ems of the space between two words drawn in one string, for
+ * each `\n`-separated line of `pairs` (two words, one space between them).
  */
-export enum FontStyle {
-    Normal = 0,
-    Italic = 1,
-    Oblique = 2,
-}
+export function measureGaps(family: string, bold: boolean, italic: boolean, pairs: string): Float32Array<ArrayBuffer>;
 
 /**
- * Font weight.
+ * For each `\n`-separated line of `texts`, three numbers: its width in ems
+ * (kerning and ligatures included, exactly as it will be drawn) and the ids
+ * of the glyphs it begins and ends with, -1 when it has none.
  */
-export enum FontWeight {
-    Thin = 0,
-    ExtraLight = 1,
-    Light = 2,
-    Normal = 3,
-    Medium = 4,
-    SemiBold = 5,
-    Bold = 6,
-    ExtraBold = 7,
-    Black = 8,
-}
+export function measureShaped(family: string, bold: boolean, italic: boolean, texts: string): Float32Array<ArrayBuffer>;
 
 /**
- * Margin specification.
+ * Advance widths in ems, one per UTF-16 code unit of `text`, each character
+ * on its own. For breaking inside a word; whole words use `measureShaped`.
  */
-export class Margin {
-    free(): void;
-    [Symbol.dispose](): void;
-    constructor(top: number, right: number, bottom: number, left: number);
-    /**
-     * Create symmetric margin.
-     */
-    static symmetric(vertical: number, horizontal: number): Margin;
-    /**
-     * Create uniform margin.
-     */
-    static uniform(value: number): Margin;
-    bottom: number;
-    left: number;
-    right: number;
-    top: number;
-}
+export function measureText(family: string, bold: boolean, italic: boolean, text: string): Float32Array<ArrayBuffer>;
 
 /**
- * Page orientation.
+ * Register one variant of a font family in this WASM instance.
  */
-export enum Orientation {
-    Portrait = 0,
-    Landscape = 1,
-}
+export function registerFont(family: string, bold: boolean, italic: boolean, bytes: Uint8Array | number[]): void;
 
 /**
- * Page size presets.
- */
-export enum PageSize {
-    A4 = 0,
-    A3 = 1,
-    A5 = 2,
-    Letter = 3,
-    Legal = 4,
-    Tabloid = 5,
-    Custom = 6,
-}
-
-/**
- * Point/Position in 2D space.
- */
-export class Point {
-    free(): void;
-    [Symbol.dispose](): void;
-    constructor(x: number, y: number);
-    x: number;
-    y: number;
-}
-
-/**
- * Rectangle/Size.
- */
-export class Rect {
-    free(): void;
-    [Symbol.dispose](): void;
-    constructor(x: number, y: number, width: number, height: number);
-    height: number;
-    width: number;
-    x: number;
-    y: number;
-}
-
-/**
- * Text alignment.
- */
-export enum TextAlign {
-    Left = 0,
-    Center = 1,
-    Right = 2,
-    Justify = 3,
-}
-
-/**
- * Generate PDF from JSON document structure
+ * Replace this instance with a fresh one on the next call into the module.
  *
- * This is the main entry point for TypeScript to generate PDFs.
- * It receives a JSON string representing the document and returns PDF bytes.
+ * A panic here aborts (unwinding on WebAssembly still needs a nightly
+ * compiler), and an abort stops mid-call: locks stay taken and memory stays
+ * allocated, so the instance can't be trusted again. TypeScript calls this
+ * after any such trap, then `version()` to make the swap happen at once (see
+ * `src/runtime/wasm.ts` for why). Everything the old instance held is gone
+ * with it, registered fonts included, which TypeScript registers again.
  */
-export function generatePdf(document_json: string): Uint8Array;
+export function resetCore(): void;
 
 /**
- * Initialize the library (sets up panic hooks for better error messages in WASM)
+ * Route Rust panics to `console.error`.
  */
-export function initialize(): void;
+export function start(): void;
 
 /**
- * Real per-character advance widths for `text` in `font_family` at `font_size`,
- * read from that font's own metrics tables — used by the TypeScript layout
- * engine for text wrapping and alignment instead of an average-width guess.
- * Sees the same embedded + custom-registered fonts as `generatePdf`.
- */
-export function measureChars(font_family: string, bold: boolean, italic: boolean, text: string, font_size: number): Float32Array;
-
-/**
- * Register a custom font (receives font bytes)
- */
-export function registerFont(name: string, font_data: Uint8Array): void;
-
-/**
- * Simple test function to verify WASM is working.
- */
-export function testWasm(): string;
-
-/**
- * Get library version.
+ * The version of this crate.
  */
 export function version(): string;
+
+/**
+ * `[ascender, descender, capHeight]` in ems.
+ */
+export function verticalMetrics(family: string, bold: boolean, italic: boolean): Float32Array<ArrayBuffer>;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly __wbg_color_free: (a: number, b: number) => void;
-    readonly __wbg_get_color_a: (a: number) => number;
-    readonly __wbg_get_color_b: (a: number) => number;
-    readonly __wbg_get_color_g: (a: number) => number;
-    readonly __wbg_get_color_r: (a: number) => number;
-    readonly __wbg_get_margin_bottom: (a: number) => number;
-    readonly __wbg_get_margin_left: (a: number) => number;
-    readonly __wbg_get_margin_right: (a: number) => number;
-    readonly __wbg_margin_free: (a: number, b: number) => void;
-    readonly __wbg_point_free: (a: number, b: number) => void;
-    readonly __wbg_set_color_a: (a: number, b: number) => void;
-    readonly __wbg_set_color_b: (a: number, b: number) => void;
-    readonly __wbg_set_color_g: (a: number, b: number) => void;
-    readonly __wbg_set_color_r: (a: number, b: number) => void;
-    readonly __wbg_set_margin_bottom: (a: number, b: number) => void;
-    readonly __wbg_set_margin_left: (a: number, b: number) => void;
-    readonly __wbg_set_margin_right: (a: number, b: number) => void;
-    readonly color_black: () => number;
-    readonly color_from_hex: (a: number, b: number, c: number) => void;
-    readonly color_new: (a: number, b: number, c: number, d: number) => number;
-    readonly color_white: () => number;
-    readonly generatePdf: (a: number, b: number, c: number) => void;
-    readonly margin_new: (a: number, b: number, c: number, d: number) => number;
-    readonly margin_symmetric: (a: number, b: number) => number;
-    readonly margin_uniform: (a: number) => number;
-    readonly measureChars: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
-    readonly registerFont: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly testWasm: (a: number) => void;
-    readonly version: (a: number) => void;
-    readonly __wbg_rect_free: (a: number, b: number) => void;
-    readonly __wbg_set_margin_top: (a: number, b: number) => void;
-    readonly __wbg_set_point_x: (a: number, b: number) => void;
-    readonly __wbg_set_point_y: (a: number, b: number) => void;
-    readonly __wbg_set_rect_height: (a: number, b: number) => void;
-    readonly __wbg_set_rect_width: (a: number, b: number) => void;
-    readonly __wbg_set_rect_x: (a: number, b: number) => void;
-    readonly __wbg_set_rect_y: (a: number, b: number) => void;
-    readonly point_new: (a: number, b: number) => number;
-    readonly __wbg_get_margin_top: (a: number) => number;
-    readonly __wbg_get_point_x: (a: number) => number;
-    readonly __wbg_get_point_y: (a: number) => number;
-    readonly __wbg_get_rect_height: (a: number) => number;
-    readonly __wbg_get_rect_width: (a: number) => number;
-    readonly __wbg_get_rect_x: (a: number) => number;
-    readonly __wbg_get_rect_y: (a: number) => number;
-    readonly initialize: () => void;
-    readonly rect_new: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_export: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_export2: (a: number, b: number) => number;
-    readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbg_pdfsession_free: (a: number, b: number) => void;
+    readonly measureGaps: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly measureShaped: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly measureText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly pdfsession_addImage: (a: number, b: number, c: number) => [number, number, number];
+    readonly pdfsession_addPage: (a: number, b: number, c: number) => [number, number];
+    readonly pdfsession_finish: (a: number) => [number, number, number, number];
+    readonly pdfsession_new: (a: number, b: number) => [number, number, number];
+    readonly registerFont: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly resetCore: () => void;
+    readonly start: () => void;
+    readonly version: () => [number, number];
+    readonly verticalMetrics: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

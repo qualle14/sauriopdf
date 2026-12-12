@@ -1,612 +1,275 @@
-# SaurioPDF — LLM Reference
+# SaurioPDF
 
-PDF generation library for Deno, Node.js, Bun, and browsers.
-Rust/WASM core (Krilla 0.8) + TypeScript builder API.
-JSR: jsr:@sauriopdf/core  |  npm: sauriopdf  |  version: 0.2.0
+> PDF generation for Node.js, Bun, Deno, Cloudflare Workers and browsers: a cooperative layout
+> engine in TypeScript on a Rust/WASM core (Krilla). Version 0.5.0. ESM only.
+> npm: `sauriopdf` (and `sauriopdf/pool`). JSR: `@sauriopdf/core` (and `@sauriopdf/core/pool`).
 
----
+This file is a reference for language models writing code against SaurioPDF 0.5. The 0.5 API
+replaced the 0.4 one completely: there is no `init()`, `generate()`, `loadFont()`, `pageSize`,
+`margins()` or `initPool()`. Use only what is listed here.
 
-## SETUP
-
-**Deno / JSR**
-```ts
-import { init, PDF } from "jsr:@sauriopdf/core";
-await init(); // idempotent — safe to call multiple times
-```
-
-**Node.js / Bun (npm)**
-```ts
-import { init, PDF } from "sauriopdf"; // npm install sauriopdf
-await init(); // detects Node.js, reads .wasm via fs — no fetch needed. Requires Node ≥ 18.
-```
-
-**Browser**
-```html
-<script type="module">
-  import { init, PDF } from "https://esm.sh/sauriopdf@0.2.0";
-  await init(); // loads WASM via fetch, Liberation Sans + Mono already embedded
-  const pdf = new PDF({ title: "My Doc" });
-  pdf.h1("Hello");
-  const bytes = await pdf.generate();
-  const blob = new Blob([bytes], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = "doc.pdf"; a.click();
-</script>
-```
-
-Edge runtimes (Cloudflare Workers, Vercel Edge, Deno Deploy) are NOT supported — WASM too large.
-
----
-
-## THE BUILD
-
-Single WASM build, ~5.4 MB, with Liberation Sans + Mono embedded — zero setup.
-`loadFont()` / `loadFonts()` remain available for registering additional custom fonts.
-
----
-
-## PDF CLASS
+## Install and import
 
 ```ts
-const pdf = new PDF(opts?: PDFOptions);
+// npm install sauriopdf        (Node.js 22+, Bun, Cloudflare Workers, bundlers)
+// deno add jsr:@sauriopdf/core (Deno; run with --allow-net=jsr.io, the core is fetched by URL)
+import { bold, defineTheme, italic, link, PDF } from "sauriopdf";
+```
 
-interface PDFOptions {
-  title?:       string;
-  author?:      string;
-  subject?:     string;
-  keywords?:    string[];
-  pageSize?:    "A4" | "A3" | "A5" | "Letter" | "Legal" | "Tabloid"; // default: "A4"
-  orientation?: "Portrait" | "Landscape";                             // default: "Portrait"
-  margin?:      number | { top: number; right: number; bottom: number; left: number }; // default: 72
-  gap?:         number;  // spacing added after each layout element, default: 8
-  pdfa?:        "1a" | "1b" | "2a" | "2b" | "2u" | "3a" | "3b" | "3u";
+Nothing needs initializing: the WASM core loads on the first render. Browsers need WebAssembly
+SIMD (Chrome and Edge 92+, Firefox 90+, Safari 16.4+). Use a bundler (Vite, webpack) in browser
+apps. Only platforms that can neither read files nor fetch from `import.meta.url` call
+`useWasm(source)` before the first render, with a `WebAssembly.Module`, bytes, a `Response` or a
+`URL`. Cloudflare Workers don't need it: the `workerd` export condition does it.
+
+## Quick start
+
+```ts
+import { bold, defineTheme, PDF } from "sauriopdf";
+
+const pdf = new PDF({ title: "Invoice #1042", theme: defineTheme({ accent: "#0f766e" }) });
+pdf.footer((band, { page, pages }) => {
+  band.p(`Page ${page} of ${pages}`, { align: "center", color: "muted", size: 9 });
+});
+pdf.h1("Invoice #1042");
+pdf.p(["Due ", bold("March 31"), "."]);
+pdf.table({
+  columns: [
+    { header: "Item", key: "item", width: "1fr" },
+    { header: "Total", key: "total", align: "right", format: (v) => `$${v.toFixed(2)}` },
+  ],
+  rows: [{ item: "Widget Pro", total: 59.97 }],
+  striped: true,
+});
+await pdf.save("invoice.pdf");             // Node.js, Bun, Deno
+const bytes = await pdf.render();          // Uint8Array, any runtime
+const response = await pdf.response({ filename: "invoice.pdf" }); // fetch handlers
+```
+
+Methods record content and return `this`, so they chain. Nothing is measured until a render.
+`render()`, `save()` and `response()` can run any number of times and don't change the document.
+
+## Document
+
+```ts
+new PDF<C>(options?: PDFOptions<C>)
+
+interface PDFOptions<C> {
+  title?: string; author?: string; subject?: string; keywords?: string[];
+  language?: string;           // BCP 47, e.g. "es-MX"
+  creator?: string;
+  size?: "A3" | "A4" | "A5" | "Letter" | "Legal" | "Tabloid" | [width, height]; // points; default A4
+  orientation?: "portrait" | "landscape";
+  margin?: number | [vertical, horizontal] | [top, right, bottom, left]
+         | { top, right, bottom, left };                              // default 56 points
+  theme?: Theme<C>;            // from defineTheme(); C = names of your own color tokens
+  pdfa?: "1b" | "2b" | "2u" | "3b" | "3u";   // no "a" levels (no tagged PDF)
+  compress?: boolean;          // default true
+  maxImagePixels?: number;     // default 100_000_000
 }
+
+pdf.header(fill: (band: Flow, ctx: PageContext) => void, options?: { height?: number })
+pdf.footer(fill: (band: Flow, ctx: PageContext) => void, options?: { height?: number })
+pdf.background(draw: (canvas: Canvas, ctx: PageContext) => void)
+pdf.pageBreak()
+pdf.render(options?: { signal?: AbortSignal }): Promise<Uint8Array>
+pdf.save(path: string | URL, options?: { signal?: AbortSignal }): Promise<void>
+pdf.response(options?: { filename?: string; inline?: boolean; signal?: AbortSignal }): Promise<Response>
+
+interface PageContext { page: number; pages: number; width: number; height: number }
 ```
 
-**Fluent config methods (all return `this`)**
-```ts
-pdf.title("Doc").author("Alice").subject("Report").keywords("a", "b")
-pdf.pageSize("Letter").landscape().portrait()
-pdf.margins(50)                 // uniform
-pdf.margins(40, 60)             // vertical, horizontal
-pdf.margins(40, 50, 60, 50)     // top, right, bottom, left
-pdf.noMargins()
-pdf.gap(12)                     // change default spacing between elements
-pdf.conformsTo("2b")            // PDF/A mode
-```
+Bands sit inside the margins and reserve the height of their first page unless `height` is
+given. A background draws from the page's top-left corner, behind the content.
 
-**Read-only state getters**
-```ts
-pdf.cursor        // current Y position in points (useful when mixing layout + manual mode)
-pdf.contentWidth  // page width minus left+right margins
-pdf.pageWidth     // full page width in points
-pdf.pageHeight    // full page height in points
-```
-
----
-
-## OUTPUT
+## Content (on the document, a section, a column or a band: all are a `Flow`)
 
 ```ts
-await pdf.save("output.pdf");          // write file — Deno, Node.js, Bun
-const bytes: Uint8Array = await pdf.generate(); // all runtimes including browser
+h1(content, options?) h2(...) h3(...) h4(...)    // or heading(level: 1|2|3|4, content, options?)
+p(content: Inline, options?: TextOptions)
+list(items: Inline[], options?: ListOptions)
+code(text: string, options?: CodeOptions)
+callout(content: Inline, options?: { tone?: "info"|"success"|"warning"|"danger"; title?: string; size?: number; after?: number })
+table(options: TableOptions)
+image(source: Uint8Array | ArrayBuffer | string | URL, options?: ImageOptions)
+section(fill: (box: Flow) => void, options?: SectionOptions)          // callback FIRST
+columns(count | widths, fill: (columns) => void, options?: ColumnOptions) // callback before options
+canvas(height: number, draw: (canvas: Canvas) => void, options?: { after?: number })
+hr(options?: { color?, width?, after? })
+spacer(height?: number)
+
+interface TextOptions { color?; font?: string; size?: number; bold?: boolean; italic?: boolean;
+                        lineHeight?: number; align?: "left"|"center"|"right"|"justify"; after?: number }
+interface ListOptions extends TextOptions { marker?: "bullet" | "number" | string; indent?: number; start?: number }
+interface CodeOptions { size?; font?; color?; background?; padding?; after? }
+interface ImageOptions { width?: number; height?: number; align?: "left"|"center"|"right"; after?: number }
+interface SectionOptions { fill?: Color; border?: boolean | Color; padding?: number | Insets; radius?: number; after?: number }
+interface ColumnOptions { gap?: number; divider?: boolean | Color; after?: number }
 ```
 
----
+`after` is the space below a block, in points; the theme sets the default. Headings are never
+left alone at the bottom of a page. Lines break at spaces, never at a non-breaking space
+(U+00A0, U+2007, U+202F).
 
-## LAYOUT MODE
-
-All layout methods return `this` for chaining. Cursor advances automatically. Page breaks
-fire when content would overflow the bottom margin.
-
-### Headings
+### Inline text
 
 ```ts
-pdf.h1(text, opts?)   // 28pt bold
-pdf.h2(text, opts?)   // 22pt bold
-pdf.h3(text, opts?)   // 17pt bold
-pdf.h4(text, opts?)   // 14pt bold
-// opts: { color?: ColorInput }
+type Inline = string | Span | (string | Span)[];
+interface Span { text: string; bold?; italic?; underline?; strike?; color?: Color; font?; size?; link?: string }
+
+pdf.p(["Read ", link("the docs", "https://example.com"), " ", bold("first"), " or ", italic("later"), "."]);
+pdf.p([{ text: "Custom", color: "accent", size: 14 }, " span"]);
 ```
 
-### Paragraph
+### Sections and columns
 
 ```ts
-pdf.p(text, opts?)
-// opts: { size?, color?, align?, bold?, italic?, lineHeight?, font? }
-// align: "Left" | "Center" | "Right" | "Justify"
-// lineHeight: multiplier, default 1.4
-// Wraps to content width, paginates automatically.
+pdf.section((box) => box.h3("Note").p("Inside a box."), { fill: "surface", border: true });
+
+pdf.columns(2, ([left, right]) => {            // a tuple: no `?.` needed
+  left.p("Left");
+  right.p("Right");
+});
+pdf.columns(["2fr", "1fr"], ([main, side]) => {
+  main.p("Main");
+  side.list(["One", "Two"]);
+}, { divider: true, gap: 24 });
 ```
 
-### List
+WRONG (0.4 order, throws a `layout` error): `pdf.section({ fill: "surface" }, (box) => ...)`.
+A count that is a variable (`columns(n, ...)`) gives an array instead of a tuple.
 
-```ts
-pdf.list(items: string[], opts?)
-// opts: { style?: "bullet"|"numbered", indent?: number, bullet?: string,
-//         size?, color?, lineHeight?, font? }
-// Default: bullet style with • character, indent 20pt
-// Each item wraps to content width minus indent.
-```
+Widths (`Track`): points (`120`), percentages (`"30%"`) or shares (`"2fr"`). Tables also accept
+`"auto"`. Convert units with `mm()`, `cm()`, `inch()`.
 
-### Code block
-
-```ts
-pdf.code(source: string, opts?)
-// opts: { font?, size?, color?, background?, padding? }
-// Default font: "Liberation Mono", background: "#f6f8fa", size: 10, padding: 10
-// Lines are NOT wrapped — use \n to break explicitly.
-// Blank lines count toward height but emit no Text element.
-```
-
-### Callout / alert box
-
-```ts
-pdf.callout(message: string, opts?)
-// opts: { type?: "info"|"warning"|"error"|"success", title?, size?, padding? }
-// Renders a colored left-accent bar with title (bold) + message.
-// Colors: info=blue, warning=amber, error=red, success=green
-// Default title: "Info" / "Warning" / "Error" / "Success"
-```
-
-### Utilities
-
-```ts
-pdf.spacer(points = 16)         // vertical blank space
-pdf.hr(opts?)                   // horizontal rule — opts: { color?, width? }
-pdf.newPage()                   // commit current page, start new
-pdf.pageBreak()                 // alias for newPage()
-```
-
----
-
-## TABLE
+### Tables
 
 ```ts
 pdf.table({
-  headers?: string[],
-  rows: string[][],
-  widths?: number[],         // ≤1 = fraction of content width (e.g. 0.4 = 40%)
-                             // >1 = absolute points
-                             // omit = auto-estimated from content
-  columnAligns?: Align[],    // "Left"|"Center"|"Right"|"Justify" per column, default all "Left"
-  striped?: boolean,
-  borders?: boolean,         // default: true
-  fontSize?: number,         // default: 11
-  cellPadding?: number,      // default: 6
-  rowHeight?: number,        // override auto height
-  headerBg?: ColorInput,     // default: "#2c3e50"
-  headerColor?: ColorInput,  // default: "#ffffff"
-  stripedBg?: ColorInput,    // default: "#f4f6f8"
-  rowBg?: ColorInput,        // uniform row background
-  textColor?: ColorInput,    // default: "#111111"
-})
-```
-
-Row heights computed dynamically from wrapped cell content. Tables auto-paginate — rows
-that don't fit carry to the next page. Header is repeated on each continuation page.
-
----
-
-## COLUMNS
-
-```ts
-pdf.columns(n: number, fn: (cols: PDF[]) => void, opts?)
-// opts: { widths?: number[], gap?: number, divider?: boolean | ColorInput }
-// widths: ≤1 = fractions, >1 = points. Default: equal width.
-// gap: default 16pt between columns
-// divider: vertical line between columns
-
-pdf.columns(2, ([left, right]) => {
-  left.h3("Left").p("Some text.");
-  right.h3("Right").p("Other text.");
-}, { gap: 24, divider: "#cccccc" });
-```
-
-Each column is a full PDF instance. After the callback, cursor advances past the tallest column.
-
----
-
-## SECTION
-
-```ts
-pdf.section(opts, fn: (s: PDF) => void)
-// opts: { background?, borderColor?, padding?, radius? }
-// padding: number or { top, right, bottom, left } — default: 12
-
-pdf.section({ background: "#f0f4ff", borderColor: "#93c5fd", padding: 16 }, (s) => {
-  s.h3("Note").p("All layout methods work inside sections.");
-});
-```
-
-Sections measure their content before rendering and reserve the full height at once.
-They do not break across pages — if too tall, the section starts on a new page.
-
----
-
-## HEADER / FOOTER
-
-Set before adding content. Both repeat on every page.
-
-```ts
-pdf.header(height: number, fn: (ctx: HFContext) => void)
-pdf.footer(height: number, fn: (ctx: HFContext) => void)
-
-interface HFContext {
-  pageNum:    number;  // 1-indexed
-  totalPages: number;  // always correct — injected after all pages committed
-  width:      number;  // full page width in points
-  height:     number;  // band height as passed to header/footer
-  add(...items): void; // same API as pdf.add()
-}
-// Coordinate system: (0, 0) = top-left of the band
-```
-
-```ts
-pdf.header(40, (ctx) => {
-  ctx.add(rect(0, 0, ctx.width, ctx.height).fill("#1a1a2e"));
-  ctx.add(text("My Report").at(24, 14).size(14).bold().color("white"));
+  columns: [
+    { header: "Item", key: "name", width: "1fr" },
+    { header: "Price", key: "price", align: "right", format: (price) => price.toFixed(2) },
+    { header: "Total", align: "right", format: (_, row) => (row.price * row.quantity).toFixed(2) },
+  ],
+  rows: [{ name: "Widget", price: 20, quantity: 3 }],
+  striped: true,
+  borders: "rows",           // "all" | "rows" | "none"
+  repeatHeader: true,        // default true
 });
 
-pdf.footer(24, (ctx) => {
-  ctx.add(
-    text(`Page ${ctx.pageNum} of ${ctx.totalPages}`)
-      .at(0, 8).size(9).color("gray").center().maxWidth(ctx.width),
-  );
-});
+// Rows can be arrays; a string column is shorthand for { header, key }:
+pdf.table({ columns: ["Name", "Qty"], rows: [["Widget", 3]] });
 ```
 
----
+Column: `{ header?, key?, width?: Track | "auto", align?: "left"|"center"|"right", format? }`.
+When every column is an object, `format(value, row)` receives the type of the field `key` names,
+and `format` is required for fields that aren't cell values (e.g. a `Date`). Cells show strings,
+numbers, bigints, booleans and `Inline`; `null`/`undefined` show empty. Other options:
+`size`, `font`, `cellPadding`, `headerFill`, `headerColor`, `stripeFill`, `color`, `after`.
+Rows that fit on a page move whole to the next page; only rows taller than a page split. There
+is no row or column span.
 
-## MANUAL MODE
+### Canvas
+
+Coordinates are points from the canvas's top-left corner. Every method returns the canvas.
 
 ```ts
-pdf.add(...items: (Buildable | RawElement | Array<...>)[])
-// Accepts builder objects, raw JSON elements, or arrays of either.
-// Does NOT advance the cursor. Mix freely with layout mode.
-```
-
----
-
-## ELEMENT BUILDERS
-
-### text(content, x?, y?, size?)
-
-```ts
-text("Hello", 50, 100, 14)
-  .at(x, y)
-  .size(n)
-  .bold()
-  .italic()
-  .underline()
-  .strikethrough()
-  .color(ColorInput)
-  .align("Left" | "Center" | "Right" | "Justify")
-  .center()             // shortcut for .align("Center")
-  .right()              // shortcut for .align("Right")
-  .justify()            // shortcut for .align("Justify")
-  .maxWidth(n)          // enables text wrapping — REQUIRED for alignment to work
-  .opacity(0..1)
-  .font("Liberation Sans")  // or use Font.Sans, Font.Mono, etc.
-```
-
-IMPORTANT: `.maxWidth()` enables wrapping AND alignment. Without it, text is single-line
-and alignment has no effect. Always set maxWidth when centering or right-aligning text.
-
-`text().buildAll(lineHeight?)` — returns one RawElement per wrapped line. Used internally
-by layout mode. For manual mode, use `.build()` or pass directly to `pdf.add()`.
-
-Underline and strikethrough are emitted as Shape.Line elements in `buildAll()`.
-
-### rect(x, y, w, h, opts?)
-
-```ts
-rect(50, 100, 200, 80)
-  .fill(ColorInput)
-  .stroke(ColorInput, strokeWidth?)
-  .strokeWidth(n)
-  .round(radius?)    // rounded corners, default radius: 8
-  .radius(n)
-  .at(x, y)
-  .dimensions(w, h)
-```
-
-### circle(x, y, radius, opts?)
-
-```ts
-circle(297, 400, 60)
-  .fill(ColorInput)
-  .stroke(ColorInput, strokeWidth?)
-  .at(x, y)
-  .radius(n)
-```
-
-### line(x1, y1, x2, y2, opts?)
-
-```ts
-line(50, 200, 545, 200)
-  .color(ColorInput)
-  .width(n)
-```
-
-### path(points, opts?)
-
-```ts
-path([[50,100], [200,100], [125,200]])
-  .fill(ColorInput)
-  .stroke(ColorInput, width?)
-  .closed(true)     // default: true
-  .open()           // shortcut for .closed(false)
-  .point(x, y)      // add a point
-  .points(arr)      // add multiple points
-```
-
-### image(data, opts?)
-
-```ts
-// data: Uint8Array — PNG, JPEG, GIF, or WebP (auto-detected from magic bytes)
-// Size: give width and/or height; a missing one follows the aspect ratio, and with
-// neither the image is drawn at its pixel size (1px = 1pt). JPEG EXIF orientation
-// is applied, so portrait phone photos come out upright.
-image(pngBytes)
-  .at(x, y)
-  .width(n)
-  .height(n)
-  .size(w, h)
-  .fit(maxWidth)    // scale to fit maxWidth preserving aspect ratio
-```
-
-### link(url, x, y, w, h)
-
-```ts
-// Clickable annotation — place over text to make it a hyperlink
-link("https://example.com", 50, 450, 200, 18)
-```
-
-### imageSize(data: Uint8Array)
-
-```ts
-// Displayed pixel dimensions from PNG, JPEG, GIF, or WebP header bytes, without
-// decoding. For a JPEG whose EXIF orientation turns it 90°, width/height are swapped.
-const dims = imageSize(pngBytes); // returns { width, height } | null
-```
-
----
-
-## FONT CONSTANTS
-
-```ts
-import { Font } from "jsr:@sauriopdf/core";
-
-// Available constants:
-Font.Sans             // "Liberation Sans"
-Font.SansBold         // "Liberation Sans Bold"
-Font.SansItalic       // "Liberation Sans Italic"
-Font.SansBoldItalic   // "Liberation Sans Bold Italic"
-Font.Mono             // "Liberation Mono"
-Font.MonoBold         // "Liberation Mono Bold"
-Font.MonoItalic       // "Liberation Mono Italic"
-Font.MonoBoldItalic   // "Liberation Mono Bold Italic"
-
-// Usage
-text("hello").font(Font.SansBold)
-pdf.p("hello", { font: Font.Mono })
-```
-
-Both Liberation Sans and Liberation Mono are embedded in the full WASM build.
-
----
-
-## FONT LOADING
-
-```ts
-import { loadLiberationSans, loadLiberationMono, loadBuiltinFonts,
-         loadFont, loadFonts } from "jsr:@sauriopdf/core";
-
-// Load all built-in fonts at their bundled path (redundant with the embedded
-// Liberation set, but useful for re-registering custom Liberation-family builds)
-await loadBuiltinFonts();
-
-// Load Liberation Sans from a directory path (or URL prefix for browser)
-await loadLiberationSans();                          // default: "fonts/liberation-fonts-ttf-2.1.5"
-await loadLiberationSans("./my-fonts");              // custom local path
-await loadLiberationSans("https://cdn.example.com/fonts"); // CDN
-
-// Same for Liberation Mono
-await loadLiberationMono("./my-fonts");
-
-// Load a single custom font
-await loadFont("MyFont Regular", "./my-font.ttf");
-
-// Load multiple custom fonts
-await loadFonts([
-  { name: "MyFont Regular", path: "./regular.ttf" },
-  { name: "MyFont Bold",    path: "./bold.ttf" },
-]);
-```
-
-Font names follow the convention: family + variant suffix (" Bold", " Italic", " Bold Italic").
-Rust maps variants by suffix to the correct font slot (bold, italic, bold_italic). Select the
-variant with `{ bold: true }` / `{ italic: true }` on the base family name — `font: "MyFont Bold"`
-is not a valid family and throws.
-
-An unregistered font throws immediately at the layout call (p(), h1(), list(), …), not just at
-generate()/save() — wrapping measures the string in its target font right away via measureChars().
-
-Font subsetting is automatic — Krilla tracks every glyph drawn and subsets on finish().
-
----
-
-## COLOR INPUT
-
-```ts
-type ColorInput =
-  | string  // CSS named: "steelblue", "coral", "transparent", "white", "black" (100+ colors)
-  | string  // hex: "#rgb", "#rrggbb", "#rrggbbaa"
-  | [r: number, g: number, b: number]             // RGB, 0-255
-  | [r: number, g: number, b: number, a: number]  // RGBA, rgb 0-255, a 0.0-1.0
-```
-
----
-
-## PAGE SIZES (points — 1pt = 1/72 inch)
-
-```
-A4:      595 × 842    A3:      842 × 1191    A5:      420 × 595
-Letter:  612 × 792    Legal:   612 × 1008    Tabloid: 792 × 1224
-```
-
-Content area = page size minus margins (default 72pt = 1 inch each side).
-Coordinate system: (0,0) = top-left of page, y increases downward, unit = points.
-Coordinates are absolute page coordinates (not relative to margins).
-
----
-
-## PDF/A
-
-```ts
-const pdf = new PDF({ pdfa: "2b" });
-pdf.conformsTo("2b"); // fluent equivalent
-// Levels: "1a", "1b", "2a", "2b", "2u", "3a", "3b", "3u"
-// "2b" is the most common level for archival use
-```
-
----
-
-## WORKER POOL (optional — sauriopdf/pool)
-
-Separate opt-in module, not imported by the main "sauriopdf" entry — zero cost unless used.
-
-```ts
-import { init, PDF } from "sauriopdf";
-import { generateWithPool, initPool, terminatePool } from "sauriopdf/pool";
-
-await init();     // still required — layout/wrapping runs on the main thread
-await initPool(); // throws (does NOT silently fall back) if Workers aren't usable here
-
-const pdf = new PDF();
-pdf.h1("Hello");
-const bytes = await generateWithPool(pdf); // rendered on a worker
-terminatePool();
-```
-
-Runtimes: Deno/Bun/browser share the standard `Worker` API; Node.js uses `node:worker_threads`.
-Known unsupported platform: Deno Deploy (isolate model, no OS threads) — `initPool()` rejects
-there, by design; don't retry, just use the regular sync `generate()`.
-Memory: N workers = N× the WASM footprint resident (each worker has its own WASM instance).
-Custom fonts with the pool: use `registerFont` from `sauriopdf/pool`, not the regular one —
-only that version propagates to live workers.
-
----
-
-## quickPDF helper
-
-```ts
-await quickPDF("output.pdf", (pdf) => {
-  pdf.h1("Hello").p("World");
-});
-// Creates PDF, runs builder, saves — all in one call
-```
-
----
-
-## COMPLETE EXAMPLE — Invoice
-
-```ts
-import { init, PDF, text, rect, link, Font } from "jsr:@sauriopdf/core";
-
-await init();
-
-const pdf = new PDF({ title: "Invoice #1042", margin: 60 });
-
-pdf.header(40, (ctx) => {
-  ctx.add(rect(0, 0, ctx.width, ctx.height).fill("#1a1a2e"));
-  ctx.add(text("ACME CORP").at(24, 14).size(15).bold().color("white"));
-  ctx.add(text("Invoice").at(ctx.width - 80, 14).size(12).color("#94a3b8"));
+pdf.canvas(80, (c) => {
+  c.rect(0, 0, 120, 60, { fill: "accent", radius: 8 })
+    .text("Label", 10, 22, { color: "onAccent", bold: true, size: 9 })
+    .circle(170, 30, 28, { fill: "accent/30", stroke: "accent", strokeWidth: 1.5 })
+    .path([[220, 60], [260, 0], [300, 60]], { fill: "warning", closed: true })
+    .line(320, 30, 480, 30, { stroke: "danger", strokeWidth: 2, dash: [6, 4], cap: "round" })
+    .image(bytes, 500, 0, { width: 40 })
+    .link("https://example.com", 0, 0, 120, 60);
 });
 
-pdf.footer(24, (ctx) => {
-  ctx.add(
-    text(`Page ${ctx.pageNum} of ${ctx.totalPages}`)
-      .at(0, 8).size(9).color("gray").center().maxWidth(ctx.width),
-  );
+interface ShapeStyle { fill?: Color; stroke?: Color; strokeWidth?: number; dash?: number[];
+                       cap?: "butt"|"round"|"square"; join?: "miter"|"round"|"bevel" }
+// text(content, x, y, { size?, color?, font?, bold?, italic?, width?, align? }); align needs width
+```
+
+## Themes and colors
+
+```ts
+const theme = defineTheme({
+  accent: "#0f766e",            // status colors (info, success, warning, danger) derive from it
+  ink: "#111827",               // neutrals blend from ink and paper (OKLCH)
+  paper: "#ffffff",             // a non-white paper paints the page
+  colors: { brand: "#7c3aed" }, // your own tokens: then valid everywhere, and type-checked
+  // The rest, with their defaults:
+  fonts: { body: "Liberation Sans", heading: "Liberation Sans", mono: "Liberation Mono" },
+  size: 11,                     // body size; headings are size × scale^(5 − level)
+  scale: 1.25,
+  lineHeight: 1.4,
+  space: 8,                     // every gap and padding scales from it
+  radius: 4,
 });
-
-pdf
-  .h1("Invoice #1042")
-  .p("Date: March 1, 2026  ·  Due: March 31, 2026", { color: "slategray" })
-  .spacer(16)
-  .section({ background: "#f8fafc", padding: 14 }, (s) => {
-    s.p("Bill To:", { bold: true, size: 10, color: "slategray" });
-    s.p("Globex Corporation\n742 Evergreen Terrace\nSpringfield, USA");
-  })
-  .spacer(16)
-  .table({
-    headers: ["Description", "Qty", "Unit Price", "Total"],
-    rows: [
-      ["Widget Pro",      "5", "$19.99",  "$99.95"],
-      ["Consulting (hr)", "3", "$150.00", "$450.00"],
-      ["Support Package", "1", "$299.00", "$299.00"],
-    ],
-    striped: true,
-    headerBg: "#1a1a2e",
-    widths: [0.45, 0.1, 0.2, 0.25],
-    columnAligns: ["Left", "Center", "Right", "Right"],
-  })
-  .spacer(8)
-  .p("Total: $848.95", { bold: true, align: "Right", size: 13 })
-  .spacer(24)
-  .callout("Payment due within 30 days. Bank transfer preferred.", { type: "info" });
-
-await pdf.save("invoice.pdf");
+const pdf = new PDF({ theme });   // PDF<"brand">
+// themes.light (default) and themes.dark are built in.
 ```
 
----
+A `Color` is a token (`"accent"`, `"brand"`), a token at an opacity (`"accent/40"`), or a
+literal (`"#ff0000"`, `[255, 0, 0]`, `[255, 0, 0, 0.5]`). An unknown token doesn't compile and
+fails at runtime with the list of valid ones. Built-in tokens: `ink`, `paper`, `accent`,
+`onAccent`, `text`, `heading`, `muted`, `border`, `surface`, `info`, `infoSurface`, `success`,
+`successSurface`, `warning`, `warningSurface`, `danger`, `dangerSurface`.
 
-## ARCHITECTURE NOTES (for contributors)
+## Fonts
 
-- ALL layout (cursor, wrapping, alignment, tables, page breaks) is TypeScript
-- Rust/Krilla only receives pre-positioned elements via JSON — no layout in Rust
-- Text wrapping: `wrapLines()` breaks text → `buildAll()` returns one RawElement per line
-- Alignment: computed as x-offset by `alignmentOffset()` before sending to Rust
-- Justify: extra space distributed across words; last line is Left
-- Underline/strikethrough: emitted as Shape.Line elements alongside Text in `buildAll()`
-- Tables: decomposed into rects + lines + text elements entirely in TypeScript
-- Font subsetting: automatic via Krilla `subsetter` crate — tracks glyphs during `draw_text()`
-- Page coordinate system: (0,0) = top-left, y increases downward, unit = points
-- Header/footer injected AFTER all pages committed (so `totalPages` is always known)
-- `shiftEl(el, dx, dy)` in `pdf-base.ts` shifts element coordinates for section/columns page breaks
-- RawElement is a discriminated union: `{ Text } | { Image } | { Shape } | { Link }`
-
-**Class hierarchy**
-```
-PDFBase (pdf-base.ts)      state, config, add/newPage/generate/save, shiftEl
-  └─ PDFLayout (pdf-layout.ts)  h1–h4, p, list, code, table, img, callout, hr, spacer
-       └─ PDF (pdf.ts)          section(), columns(), quickPDF()
+```ts
+import { registerFont } from "sauriopdf";
+await registerFont("Inter", { regular: "./Inter.ttf", bold: "./Inter-Bold.ttf", italic?, boldItalic? });
+pdf.p("Hello", { font: "Inter" });
 ```
 
-section() and columns() stay in pdf.ts because they create `new PDF()` sub-instances.
-Moving them to PDFLayout would create a circular import.
+Sources are bytes, a path or a URL. Liberation Sans and Liberation Mono are built in. A font is
+available by name process-wide, workers included, and only used glyphs are embedded.
 
-**Source files**
+## Concurrency
+
+`render()` yields to the event loop every few milliseconds, and concurrent renders take turns.
+It doesn't add CPU. Cancel with `pdf.render({ signal: AbortSignal.timeout(5_000) })`: it
+rejects with a `SaurioError` whose code is `"aborted"`.
+
+```ts
+import { createPool } from "sauriopdf/pool";       // Node.js, Bun, Deno and browsers
+await using pool = await createPool({ size: 4 });  // default: cores minus one
+const files = await Promise.all(documents.map((doc) => pool.render(doc)));
+// or: const pool = await createPool(); ...; await pool.close();
 ```
-src/pdf-base.ts        PDFBase — document state, config, output
-src/pdf-layout.ts      PDFLayout — auto-layout methods
-src/pdf.ts             PDF — section, columns, quickPDF
-src/elements.ts        All element builder classes + factory functions + imageSize()
-src/table.ts           buildTableElements() — dynamic row heights, column alignment
-src/layout.ts          wrapLines(), alignmentOffset(), estimateLineWidth(), estimateTextHeight()
-src/types.ts           All public + internal types; RawElement discriminated union
-src/colors.ts          parseColor() + CSS color name map
-src/fonts.ts           Font name constants + BuiltinFont type
-src/wasm.ts            WASM bootstrap (imports wasm/)
-src/pool.ts            Optional worker-pool backend — not imported by mod.ts
-src/worker-entry.ts    Script run inside each pool worker (own WASM instance)
-lib/font-loader.ts     Font loading (registerFont from wasm/)
-mod.ts                 Package entry point
-pool.ts                sauriopdf/pool entry point (re-exports src/pool.ts)
-wasm/                  Pre-built WASM with fonts embedded (5.4 MB)
-fonts/                 Liberation Sans + Mono TTF files
-rust-core/             Rust source — Krilla rendering pipeline
+
+Layout stays on the calling thread (it runs your callbacks); drawing runs in the workers.
+`createPool()` throws on Cloudflare Workers, which have no threads.
+
+## Cloudflare Workers
+
+```ts
+import { PDF } from "sauriopdf";
+export default {
+  fetch() {
+    return new PDF().h1("Hello from the edge").response({ filename: "hello.pdf" });
+  },
+};
 ```
+
+The bundle is 5,835 KiB (2,603 KiB gzipped). The free plan's 10 ms CPU limit only fits small
+documents. Renders still take turns there, counted in steps, because Workers stop the clock
+while code runs.
+
+## Errors
+
+Every intentional error is a `SaurioError` with `code`: `"font"`, `"image"`, `"layout"`,
+`"theme"`, `"render"`, `"runtime"` or `"aborted"`. Bad numbers (`NaN`, negative sizes) are
+`layout` errors naming the option. If the core crashes, it restarts by itself: that render fails
+with `"render"`, the next one works.
+
+## Limitations
+
+- Left-to-right line breaking only.
+- No tagged PDF: no PDF/A "a" levels, no PDF/UA.
+- No table cell spans.
+- A page with tens of thousands of shapes holds the thread for tens of milliseconds while the
+  core draws it; render such documents in the pool.
+- Strings given as image or font sources are read as paths or fetched as URLs: don't pass
+  unchecked user input.

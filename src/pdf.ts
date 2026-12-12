@@ -1,192 +1,318 @@
 /**
- * PDF document builder — the heart of the library.
+ * PDF: a document, and the front door of the library.
  *
- * Two composable modes:
- *   Manual  — pdf.add(text("Hi").at(100, 100))  → explicit coordinates
- *   Layout  — pdf.h1("Title"); pdf.p("Body")     → cursor auto-advances
- *
- * Mix freely. Layout methods advance the cursor; add() does not.
+ * @example
+ * ```ts
+ * const pdf = new PDF({ title: "Hello", theme: defineTheme({ accent: "#0f766e" }) });
+ * pdf.h1("Hello").p(["This is ", bold("easy"), "."]);
+ * await pdf.save("hello.pdf");
+ * ```
  */
 
-import { PDFLayout } from "./pdf-layout.ts";
-import { shiftEl } from "./pdf-base.ts";
-import { LineElement, RectElement } from "./elements.ts";
-import type { ColorInput, PaddingSpec, SectionOptions } from "./types.ts";
+import { Canvas } from "./canvas.ts";
+import { asSaurioError, nonNegative, positive, SaurioError } from "./errors.ts";
+import { Flow } from "./flow.ts";
+import type { Insets } from "./layout/box.ts";
+import { pageBreak } from "./layout/blocks.ts";
+import type { PreparedDocument } from "./protocol.ts";
+import { layoutDocument } from "./pipeline/layout.ts";
+import { drawDocument } from "./pipeline/draw.ts";
+import { type RunOptions, schedule, throwIfAborted } from "./scheduler.ts";
+import { writeBytes } from "./runtime/env.ts";
+import type { ResourcePath } from "./runtime/env.ts";
+import { ensureWasm } from "./runtime/wasm.ts";
+import { type Theme, themes } from "./theme/theme.ts";
 
-// ─── PDF class ───────────────────────────────────────────────────────────────
+// ─── Options ─────────────────────────────────────────────────────────────────
 
-export class PDF extends PDFLayout {
+/** A named paper size. */
+export type PageSizeName = "A3" | "A4" | "A5" | "Letter" | "Legal" | "Tabloid";
+
+/** Paper sizes in points, short edge first. */
+const PAGE_SIZES: Readonly<Record<PageSizeName, readonly [number, number]>> = {
+  A3: [842, 1191],
+  A4: [595, 842],
+  A5: [420, 595],
+  Letter: [612, 792],
+  Legal: [612, 1008],
+  Tabloid: [792, 1224],
+};
+
+const DEFAULT_MARGIN = 56;
+
+/** Supported PDF/A levels. The "a" levels need tagged PDF, which isn't produced. */
+export type PdfALevel = "1b" | "2b" | "2u" | "3b" | "3u";
+
+/** Page margins: one value, `[vertical, horizontal]`, four sides, or by name. */
+export type Margin =
+  | number
+  | readonly [vertical: number, horizontal: number]
+  | readonly [top: number, right: number, bottom: number, left: number]
+  | Insets;
+
+/** Document settings. Everything is optional. */
+export interface PDFOptions<C extends string = never> {
+  readonly title?: string;
+  readonly author?: string;
+  readonly subject?: string;
+  readonly keywords?: readonly string[];
+  /** Natural language, as a BCP 47 tag such as `"es-MX"`. */
+  readonly language?: string;
+  readonly creator?: string;
+  /** A paper name, or `[width, height]` in points. */
+  readonly size?: PageSizeName | readonly [number, number];
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: Margin;
+  /** How the document looks. Build one with `defineTheme()`. */
+  readonly theme?: Theme<C>;
+  /** Validate against a PDF/A level. Rendering fails if the document breaks it. */
+  readonly pdfa?: PdfALevel;
+  /** Compress page content. On by default. */
+  readonly compress?: boolean;
   /**
-   * Render a boxed section with optional background, border, and padding.
-   * The callback receives a sub-PDF instance that uses the same layout API.
+   * The most pixels (width × height) an image may have, 100 million by
+   * default. Guards against files that claim a size no memory could hold.
+   */
+  readonly maxImagePixels?: number;
+}
+
+/** What page-level callbacks receive. */
+export interface PageContext {
+  /** This page's number, from 1. */
+  readonly page: number;
+  /** How many pages the document has. */
+  readonly pages: number;
+  /** Page size in points. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Options for `header()` and `footer()`. */
+export interface BandOptions {
+  /** Reserved height. Without it, the first page's content decides. */
+  readonly height?: number;
+}
+
+/** Options for `response()`. */
+export interface ResponseOptions extends RunOptions {
+  /** File name offered to the browser. */
+  readonly filename?: string;
+  /** Open in the browser instead of downloading. */
+  readonly inline?: boolean;
+}
+
+/** Fills a header or footer. */
+export type BandCallback<C extends string> = (band: Flow<C>, context: PageContext) => void;
+
+/** Draws behind a page's content. */
+export type BackgroundCallback<C extends string> = (
+  canvas: Canvas<C>,
+  context: PageContext,
+) => void;
+
+/** A header or footer as registered. */
+export interface Band {
+  readonly fill: BandCallback<string>;
+  readonly height: number | null;
+}
+
+/** Everything layout needs from a document. Internal. */
+export interface DocumentModel {
+  readonly options: PDFOptions<string>;
+  readonly theme: Theme<string>;
+  readonly width: number;
+  readonly height: number;
+  readonly margin: Insets;
+  readonly content: Flow<string>;
+  readonly header: Band | null;
+  readonly footer: Band | null;
+  readonly background: BackgroundCallback<string> | null;
+}
+
+// ─── Resolving options ───────────────────────────────────────────────────────
+
+function pageSize(options: PDFOptions<string>): readonly [number, number] {
+  const size = options.size ?? "A4";
+  const [first, second] = typeof size === "string" ? PAGE_SIZES[size] ?? [] : size;
+  const usable = (side: number | undefined): side is number =>
+    side !== undefined && Number.isFinite(side) && side > 0;
+  if (!usable(first) || !usable(second)) {
+    const names = Object.keys(PAGE_SIZES).join(", ");
+    throw new SaurioError(
+      "layout",
+      `Invalid page size ${JSON.stringify(size)}: use one of ${names}, or [width, height]`,
+    );
+  }
+
+  const wide = first > second;
+  const landscape = options.orientation === "landscape";
+  const swap = options.orientation !== undefined && landscape !== wide;
+  return swap ? [second, first] : [first, second];
+}
+
+function marginSides(margin: Margin): Insets {
+  if (typeof margin === "number") {
+    return { top: margin, right: margin, bottom: margin, left: margin };
+  }
+  if ("top" in margin) return margin;
+  const [first, second, third, fourth] = margin as readonly number[];
+  const top = first ?? 0;
+  const right = second ?? top;
+  return { top, right, bottom: third ?? top, left: fourth ?? right };
+}
+
+function resolveMargin(margin: Margin): Insets {
+  const { top, right, bottom, left } = marginSides(margin);
+  return {
+    top: nonNegative("margin", top),
+    right: nonNegative("margin", right),
+    bottom: nonNegative("margin", bottom),
+    left: nonNegative("margin", left),
+  };
+}
+
+function bandOf<C extends string>(fill: BandCallback<C>, options: BandOptions): Band {
+  const height = options.height === undefined ? null : nonNegative("band height", options.height);
+  return { fill, height };
+}
+
+// ─── File names in headers ───────────────────────────────────────────────────
+
+const DEFAULT_FILENAME = "document.pdf";
+
+/**
+ * The `filename` parameters of a `Content-Disposition` header, as RFC 6266
+ * asks: a plain ASCII name every client understands, and when the real name
+ * has anything else (accents, other scripts), the full name percent-encoded
+ * as `filename*`, which current browsers prefer. A header value can't carry
+ * those characters raw: `Headers` rejects them.
+ */
+function filenameParameters(name: string = DEFAULT_FILENAME): string {
+  // Control characters can't appear in a file name or a header.
+  // deno-lint-ignore no-control-regex
+  const clean = name.replace(/[\u0000-\u001f\u007f]/g, "");
+  const ascii = clean.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const plain = `filename="${ascii === "" ? DEFAULT_FILENAME : ascii}"`;
+  if (ascii === clean) return plain;
+
+  // `encodeURIComponent` leaves these four alone, but RFC 5987 doesn't.
+  const encoded = encodeURIComponent(clean).replace(
+    /['()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${plain}; filename*=UTF-8''${encoded}`;
+}
+
+// ─── Document ────────────────────────────────────────────────────────────────
+
+/** A PDF document. Add content, then `render()` or `save()`. */
+export class PDF<C extends string = never> extends Flow<C> {
+  private readonly options: PDFOptions<C>;
+  private headerBand: Band | null = null;
+  private footerBand: Band | null = null;
+  private backgroundDraw: BackgroundCallback<string> | null = null;
+
+  constructor(options: PDFOptions<C> = {}) {
+    super();
+    this.options = options;
+    // Fail where the mistake is, not at render time.
+    pageSize(options);
+    resolveMargin(options.margin ?? DEFAULT_MARGIN);
+    if (options.maxImagePixels !== undefined) positive("maxImagePixels", options.maxImagePixels);
+  }
+
+  /**
+   * A band repeated at the top of every page, inside the margin.
    *
    * @example
    * ```ts
-   * pdf.section({ background: "#f0f4ff", borderColor: "#93c5fd", padding: 16 }, (s) => {
-   *   s.h3("Note").p("This text lives inside the section.");
+   * pdf.header((band) => band.p("ACME", { bold: true, color: "muted" }));
+   * ```
+   */
+  header(fill: BandCallback<C>, options: BandOptions = {}): this {
+    this.headerBand = bandOf(fill, options);
+    return this;
+  }
+
+  /**
+   * A band repeated at the bottom of every page, inside the margin.
+   *
+   * @example
+   * ```ts
+   * pdf.footer((band, { page, pages }) => {
+   *   band.p(`Page ${page} of ${pages}`, { align: "center", color: "muted" });
    * });
    * ```
    */
-  section(opts: SectionOptions, fn: (s: PDF) => void): this {
-    const rawPad = opts.padding ?? 12;
-    const pad: PaddingSpec = typeof rawPad === "number"
-      ? { top: rawPad, right: rawPad, bottom: rawPad, left: rawPad }
-      : rawPad;
-
-    const sectionX = this._cfg.margin.left;
-    const sectionW = this._contentWidth();
-
-    // Build a sub-PDF whose coordinate origin matches the main page:
-    // `margin.top` is where the cursor starts in absolute page coords,
-    // `margin.left`/`right` bound the inner column with padding applied, and
-    // the height is huge so page breaks never trigger inside a section.
-    const sub = new PDF();
-    sub._dim = { ...this._dim, height: 999_999 };
-    sub._cfg.margin = {
-      top: this._cursorY + pad.top,
-      bottom: 0,
-      left: sectionX + pad.left,
-      right: this._dim.width - sectionX - sectionW + pad.right,
-    };
-    sub._cursorY = this._cursorY + pad.top;
-
-    fn(sub);
-
-    const contentH = sub._cursorY - (this._cursorY + pad.top);
-    const sectionH = pad.top + contentH + pad.bottom;
-
-    // Reserve height — may break to a new page.
-    const startY = this._cursorY;
-    this._reserve(sectionH);
-    const deltaY = this._cursorY - startY;
-
-    const y = this._cursorY;
-
-    if (opts.background) {
-      const r = new RectElement(sectionX, y, sectionW, sectionH).fill(opts.background);
-      if (opts.radius) r.radius(opts.radius);
-      this._current.push(r.build());
-    }
-    if (opts.borderColor) {
-      const r = new RectElement(sectionX, y, sectionW, sectionH)
-        .stroke(opts.borderColor, 0.75);
-      if (opts.radius) r.radius(opts.radius);
-      this._current.push(r.build());
-    }
-
-    // If page broke, shift sub-elements to match new cursor position.
-    const subEls = deltaY === 0
-      ? sub._current
-      : sub._current.map((el) => shiftEl(el, 0, deltaY));
-    this._current.push(...subEls);
-
-    this._cursorY += sectionH + this._gap;
+  footer(fill: BandCallback<C>, options: BandOptions = {}): this {
+    this.footerBand = bandOf(fill, options);
     return this;
+  }
+
+  /** Draw behind every page's content, from the page's top-left corner. */
+  background(draw: BackgroundCallback<C>): this {
+    this.backgroundDraw = draw;
+    return this;
+  }
+
+  /** Start a new page. */
+  pageBreak(): this {
+    return this.push(pageBreak());
   }
 
   /**
-   * Render N side-by-side columns. Each column is a full PDF sub-document
-   * positioned at its column offset. After the callback, the cursor advances
-   * past the tallest column.
+   * The document as layout sees it.
    *
-   * @example
-   * ```ts
-   * pdf.columns(2, ([left, right]) => {
-   *   left.h3("Left").p("Some text here.");
-   *   right.h3("Right").p("Other text here.");
-   * }, { gap: 20, divider: true });
-   * ```
+   * @internal
    */
-  columns(
-    n: number,
-    fn: (cols: PDF[]) => void,
-    opts?: {
-      /** Column widths: values ≤1 are fractions of content width, >1 are points. */
-      widths?: number[];
-      /** Gap between columns in points (default: 16) */
-      gap?: number;
-      /** Draw a vertical line between columns. Pass a color or `true` for default. */
-      divider?: boolean | ColorInput;
-    },
-  ): this {
-    const gap = opts?.gap ?? 16;
-    const cw = this._contentWidth();
-    const x = this._cfg.margin.left;
-
-    // Resolve column widths.
-    const colWidths: number[] = opts?.widths?.length
-      ? opts.widths.map((w) => (w <= 1 ? w * cw : w))
-      : Array.from({ length: n }, () => (cw - gap * (n - 1)) / n);
-
-    // Build one sub-PDF per column, each clamped to its horizontal slot.
-    let colX = x;
-    const cols: PDF[] = colWidths.map((w, i) => {
-      const sub = new PDF();
-      sub._dim = { ...this._dim, height: 999_999 };
-      sub._cfg.margin = {
-        top: this._cursorY,
-        bottom: 0,
-        left: colX,
-        right: this._dim.width - colX - w,
-      };
-      sub._cursorY = this._cursorY;
-      colX += w + (i < n - 1 ? gap : 0);
-      return sub;
-    });
-
-    fn(cols);
-
-    const maxH = Math.max(0, ...cols.map((col) => col._cursorY - this._cursorY));
-
-    // Reserve space; track potential page-break shift.
-    const startY = this._cursorY;
-    this._reserve(maxH);
-    const deltaY = this._cursorY - startY;
-    const y = this._cursorY;
-
-    // Commit column elements (shifted if a page break occurred)
-    for (const col of cols) {
-      const els = deltaY === 0
-        ? col._current
-        : col._current.map((el) => shiftEl(el, 0, deltaY));
-      this._current.push(...els);
-    }
-
-    // Optional vertical dividers between columns.
-    if (opts?.divider) {
-      const divColor: ColorInput = opts.divider === true ? "#cccccc" : opts.divider;
-      let cx = x;
-      for (let i = 0; i < n - 1; i++) {
-        cx += colWidths[i];
-        const divX = cx + gap / 2;
-        this._current.push(
-          new LineElement(divX, y, divX, y + maxH).color(divColor).width(0.75).build(),
-        );
-        cx += gap;
-      }
-    }
-
-    this._cursorY += maxH + this._gap;
-    return this;
+  model(): DocumentModel {
+    const options = this.options;
+    const [width, height] = pageSize(options);
+    return {
+      options,
+      theme: options.theme ?? themes.light,
+      width,
+      height,
+      margin: resolveMargin(options.margin ?? DEFAULT_MARGIN),
+      content: this,
+      header: this.headerBand,
+      footer: this.footerBand,
+      background: this.backgroundDraw,
+    };
   }
-}
 
-// ─── Quick helper ────────────────────────────────────────────────────────────
+  /**
+   * Lay out and draw the document. This takes turns with other work on the
+   * thread, and rendering again after adding content is fine.
+   */
+  async render(options: RunOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
+    throwIfAborted(options.signal);
+    await ensureWasm();
+    const run = function* (model: DocumentModel) {
+      const prepared: PreparedDocument = yield* layoutDocument(model, options.signal);
+      return yield* drawDocument(prepared);
+    };
+    try {
+      return await schedule(run(this.model()), options);
+    } catch (cause) {
+      throw asSaurioError(cause, "render");
+    }
+  }
 
-/**
- * Create and save a PDF in one call.
- * @example
- * ```ts
- * await quickPDF("out.pdf", (pdf) => {
- *   pdf.h1("Hello").p("World");
- * });
- * ```
- */
-export async function quickPDF(
-  filePath: string,
-  builder: (pdf: PDF) => void | Promise<void>,
-): Promise<void> {
-  const pdf = new PDF();
-  await builder(pdf);
-  await pdf.save(filePath);
+  /** Render and write to a file. */
+  async save(path: ResourcePath, options: RunOptions = {}): Promise<void> {
+    await writeBytes(path, await this.render(options));
+  }
+
+  /** Render into a `Response`, for `fetch` handlers on any runtime. */
+  async response(options: ResponseOptions = {}): Promise<Response> {
+    const bytes = await this.render(options);
+    const disposition = options.inline === true ? "inline" : "attachment";
+    return new Response(bytes, {
+      headers: {
+        "content-type": "application/pdf",
+        "content-disposition": `${disposition}; ${filenameParameters(options.filename)}`,
+      },
+    });
+  }
 }

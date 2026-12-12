@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // `src/` isn't published, so maps carry the source instead of pointing at it,
+    // and declaration maps, which could only point at it, are left out.
+    "inlineSources": true,
+    "declarationMap": false,
+    // Members tagged `@internal` are for the library's own modules.
+    "stripInternal": true,
+    // The library runs on browsers since Safari 16.4 (the core needs WebAssembly
+    // SIMD), which have no ES2024 APIs such as `Promise.withResolvers`. Tests
+    // run on current runtimes and keep ES2024 (see tsconfig.json).
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -1,0 +1,56 @@
+[package]
+name = "sauriopdf-core"
+version = "0.5.0"
+edition = "2024"
+# Krilla 0.8's minimum; raise it only when a dependency does.
+rust-version = "1.92"
+description = "Rust core of SaurioPDF: draws positioned elements with Krilla, page by page"
+license = "Apache-2.0"
+repository = "https://github.com/qualle14/sauriopdf"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# `shape.rs` shapes text itself and draws with `draw_glyphs()`, so Krilla's own
+# shaper (`simple-text`, behind `draw_text()`) would only add weight.
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+# Not used directly: enabling `zlib-rs` switches the deflate backend of Krilla's
+# own flate2 (Cargo unifies features) from miniz_oxide to zlib-rs. Compressing
+# content streams is close to half of drawing a page; with `simd128` (see
+# `.cargo/config.toml`) this made `addPage` ~16% faster and PDFs ~1% smaller.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+# Pinned exactly: the `wasm-bindgen` CLI that generates `wasm/` must be this same
+# version, or it refuses the module.
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+rustybuzz = "0.20"
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[features]
+default = ["console_error_panic_hook"]
+# Adds the `panicForTesting` export, which the TypeScript tests of the
+# recovery from a panic need. Never part of a published build.
+testing = []
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+# A panic aborts the whole WASM instance, and every document being drawn with
+# it. These keep the ways to panic by accident out of the code; tests are
+# exempt (see `lib.rs`).
+indexing_slicing = "warn"
+unwrap_used = "warn"
+panic = "warn"
+
+[profile.release]
+opt-level = 3    # ~2.5x faster render than "z" for ~6% more .wasm
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+panic = "abort"

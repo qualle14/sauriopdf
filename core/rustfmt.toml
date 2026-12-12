@@ -1,0 +1,3 @@
+# Matches how the crate was written: compact, up to 100 columns.
+max_width = 100
+use_small_heuristics = "Max"

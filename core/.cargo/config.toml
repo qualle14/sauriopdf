@@ -1,0 +1,5 @@
+# WebAssembly SIMD, which every runtime SaurioPDF targets supports (Node, Bun,
+# Deno, workerd, and browsers since Safari 16.4). zlib-rs uses it to deflate
+# faster. An explicit RUSTFLAGS in the environment replaces this setting.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
