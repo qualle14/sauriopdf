@@ -7,7 +7,7 @@
     "./pool": "./src/pool/index.ts"
   },
   "publish": {
-    "include": ["src/**/*.ts", "wasm/*", "README.md", "LICENSE"],
+    "include": ["src/**/*.ts", "wasm/*", "README.md", "LICENSE", "llms.txt"],
     "exclude": ["src/cloudflare.ts", "src/wasm-module.d.ts"]
   }
 }

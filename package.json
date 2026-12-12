@@ -24,7 +24,7 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": ["dist", "llms.txt"],
   "scripts": {
     "build:wasm": "cd core && cargo build --target wasm32-unknown-unknown --release && wasm-bindgen target/wasm32-unknown-unknown/release/sauriopdf_core.wasm --out-dir ../wasm --target web --remove-name-section --remove-producers-section --ts-typed-array-buffers",
     "build:wasm:testing": "cd core && cargo build --target wasm32-unknown-unknown --release --features testing && wasm-bindgen target/wasm32-unknown-unknown/release/sauriopdf_core.wasm --out-dir ../wasm --target web --remove-name-section --remove-producers-section --ts-typed-array-buffers",

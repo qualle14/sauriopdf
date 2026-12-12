@@ -23,6 +23,12 @@ Firefox 90 and Safari 16.4 (the core needs WebAssembly SIMD). The pool also need
 which Firefox has from version 114. In a browser app, bundle it with Vite or webpack: both pick up
 the WASM core and the pool's worker.
 
+**Coming from 0.4?** The API changed completely. The
+[migration guide](https://github.com/qualle14/sauriopdf/blob/main/MIGRATING.md) maps every 0.4
+call to its replacement, and the [changelog](https://github.com/qualle14/sauriopdf/blob/main/CHANGELOG.md)
+lists what's new. Language models: see [`llms.txt`](https://github.com/qualle14/sauriopdf/blob/main/llms.txt),
+also included in the package.
+
 ## Quick start
 
 ```ts
@@ -181,6 +187,9 @@ import { createPool } from "sauriopdf/pool";
 await using pool = await createPool({ size: 4 });
 const files = await Promise.all(documents.map((pdf) => pool.render(pdf)));
 ```
+
+`await using` needs Node.js 24 or a compiler that lowers it. On Node.js 22, call
+`await pool.close()` in a `finally` block instead.
 
 Layout stays on the calling thread, because it runs your callbacks, and drawing runs in the
 workers. `createPool()` throws where threads don't exist, such as Cloudflare Workers.

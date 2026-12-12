@@ -6,7 +6,43 @@
 
 This file is a reference for language models writing code against SaurioPDF 0.5. The 0.5 API
 replaced the 0.4 one completely: there is no `init()`, `generate()`, `loadFont()`, `pageSize`,
-`margins()` or `initPool()`. Use only what is listed here.
+`margins()` or `initPool()`. Use only what is listed here. The full migration guide is
+MIGRATING.md in the repository (https://github.com/qualle14/sauriopdf).
+
+## Coming from 0.4
+
+If code you are given or remember uses the 0.4 API, translate it:
+
+```
+await init()                         -> delete it (nothing to initialize)
+pdf.generate()                       -> pdf.render()
+quickPDF(path, fn)                   -> new PDF(); ...; await pdf.save(path)
+new PDF({ pageSize, customSize })    -> new PDF({ size: "Letter" | [w, h] })
+orientation: "Landscape"             -> orientation: "landscape"
+align: "Right" / "Center" / "Justify"-> align: "right" / "center" / "justify"
+pdf.margins(n).gap(n).landscape()    -> constructor options; gaps come from the theme or `after`
+pdf.newPage()                        -> pdf.pageBreak()
+pdf.img(data, opts)                  -> pdf.image(source, opts)
+list(items, { style: "numbered" })   -> list(items, { marker: "number" })
+callout(text, { type: "error" })     -> callout(text, { tone: "danger" })
+section(opts, fn)                    -> section(fn, opts); background -> fill; borderColor -> border
+columns(2, fn, { widths: [0.6,0.4] })-> columns(["3fr", "2fr"], fn)
+table({ headers, rows, widths, columnAligns, fontSize, headerBg, stripedBg, textColor })
+                                     -> table({ columns: [{ header, key?, width?, align? }], rows,
+                                                size, headerFill, stripeFill, color })
+borders: true | false                -> borders: "all" | "rows" (default) | "none"
+header(h, ctx => ctx.add(...))       -> header((band, { page, pages }) => band.p(...), { height: h })
+pdf.add(rect(...), text(...).at(x,y))-> pdf.canvas(height, c => c.rect(x, y, w, h, {...}).text(s, x, y, {...}))
+text(s).size(n).bold().color(c)      -> canvas.text(s, x, y, { size: n, bold: true, color: c })
+"steelblue" (CSS color names)        -> a theme token ("accent", "muted") or "#4682b4"
+theme: { heading, text }             -> theme: defineTheme({ ink, accent, colors: { ... } })
+loadFont(name, path), loadFonts(...) -> await registerFont(name, { regular, bold?, italic?, boldItalic? })
+Font.Mono, loadBuiltinFonts()        -> { font: "Liberation Mono" }; built-in fonts need no loading
+initPool(n), generateWithPool(pdf)   -> const pool = await createPool({ size: n }); pool.render(pdf)
+terminatePool()                      -> await pool.close()
+pdf.cursor, pdf.contentWidth         -> none: layout happens at render time
+pdfa: "1a" | "2a" | "3a"             -> not supported; use "1b", "2b", "2u", "3b" or "3u"
+```
 
 ## Install and import
 
@@ -236,7 +272,8 @@ rejects with a `SaurioError` whose code is `"aborted"`.
 import { createPool } from "sauriopdf/pool";       // Node.js, Bun, Deno and browsers
 await using pool = await createPool({ size: 4 });  // default: cores minus one
 const files = await Promise.all(documents.map((doc) => pool.render(doc)));
-// or: const pool = await createPool(); ...; await pool.close();
+// `await using` needs Node.js 24+ (or a compiler that lowers it). On Node.js 22:
+// const pool = await createPool(); try { ... } finally { await pool.close(); }
 ```
 
 Layout stays on the calling thread (it runs your callbacks); drawing runs in the workers.
