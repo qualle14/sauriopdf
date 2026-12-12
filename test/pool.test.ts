@@ -120,32 +120,41 @@ test("an invalid size is refused", async () => {
 });
 
 test("regression: an error keeps its code across a worker", async () => {
-  await using pool = await createPool({ size: 1 });
-  // A PNG header with nothing valid behind it: layout accepts it, the core doesn't.
-  const corrupt = new Uint8Array(64).fill(7);
-  corrupt.set(PIXEL_PNG.subarray(0, 24));
-  const pdf = new PDF();
-  pdf.image(corrupt);
-  await assert.rejects(pool.render(pdf), (error: SaurioError) => error.code === "image");
+  const pool = await createPool({ size: 1 });
+  try {
+    // A PNG header with nothing valid behind it: layout accepts it, the core doesn't.
+    const corrupt = new Uint8Array(64).fill(7);
+    corrupt.set(PIXEL_PNG.subarray(0, 24));
+    const pdf = new PDF();
+    pdf.image(corrupt);
+    await assert.rejects(pool.render(pdf), (error: SaurioError) => error.code === "image");
+  } finally {
+    await pool.close();
+  }
 });
 
 test("regression: a finished document leaves no listener on its signal", async () => {
-  await using pool = await createPool({ size: 1 });
-  const { signal } = new AbortController();
-  let listening = 0;
-  const add = signal.addEventListener.bind(signal);
-  const remove = signal.removeEventListener.bind(signal);
-  signal.addEventListener = (...args: Parameters<typeof add>): void => {
-    listening++;
-    add(...args);
-  };
-  signal.removeEventListener = (...args: Parameters<typeof remove>): void => {
-    listening--;
-    remove(...args);
-  };
+  const pool = await createPool({ size: 1 });
+  try {
+    const { signal } = new AbortController();
+    let listening = 0;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = (...args: Parameters<typeof add>): void => {
+      listening++;
+      add(...args);
+    };
+    signal.removeEventListener = (...args: Parameters<typeof remove>): void => {
+      listening--;
+      remove(...args);
+    };
 
-  assert.ok(isPdf(await pool.render(pdfOf(50), { signal })));
-  assert.equal(listening, 0);
+    assert.ok(isPdf(await pool.render(pdfOf(50), { signal })));
+    assert.equal(listening, 0);
+  } finally {
+    // What `await using` calls; the syntax itself needs Node 24.
+    await pool[Symbol.asyncDispose]();
+  }
 });
 
 test("regression: a worker that comes up after close is stopped", async () => {
